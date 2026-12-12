@@ -1,0 +1,18 @@
+{
+  "trial": 3,
+  "seed": 42,
+  "hidden": 8,
+  "lr": 0.005,
+  "params": 777,
+  "epochs": 56,
+  "best_epoch": 46,
+  "seconds": 268.9863857924938,
+  "seconds_per_epoch": 4.803328317723104,
+  "platform": "macOS-26.5-arm64-arm-64bit-Mach-O",
+  "torch_version": "2.7.0",
+  "epoch": 46,
+  "train_MSE": 162.16817290007444,
+  "MAE": 22.604573059082032,
+  "RMSE": 30.19807083303404,
+  "NASA": 718.0993082814783
+}
