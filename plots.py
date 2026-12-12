@@ -39,5 +39,48 @@ def plot_results():
     plt.close(fig)
 
 
+def plot_comparison(split, summary, paired, path):
+    fig, axes = plt.subplots(1, 2, figsize=(9.5, 3.8), layout="constrained")
+    ax, contrast = axes
+    ax.bar([row["model"] for row in summary], [row["RMSE_mean"] for row in summary],
+           yerr=[row["RMSE_sd"] for row in summary], capsize=5,
+           color=["#718090", "#32806c", "#235789"])
+    ax.set(ylabel="RMSE (cycles)", title="Mean and SD across three seeds")
+    contrast.axvline(0, ls="--", color="0.55")
+    for i, row in enumerate(paired):
+        contrast.hlines(i, row["lower_95"], row["upper_95"], lw=2.5, color="#235789")
+        contrast.plot(row["delta_RMSE"], i, "o", color="#235789")
+    contrast.set_yticks(range(len(paired)), [r["model"] for r in paired])
+    contrast.set(ylim=(-.6, 1.6), xlabel="RMSE difference from MLP (cycles)",
+                 title="Paired 95% bootstrap intervals")
+    for axis in axes:
+        axis.spines[["top", "right"]].set_visible(False)
+    fig.suptitle(f"FD001 {split} comparison")
+    fig.savefig(path, dpi=175)
+    plt.close(fig)
+
+
+def plot_stages(stages):
+    selected = [r for r in stages if r["readout"] == "final"]
+    labels = ["1–30", "31–125", "126+"]
+    bands = ["1-30", "31-125", "126+"]
+    fig, axes = plt.subplots(1, 2, figsize=(9.7, 4.3), layout="constrained")
+    for ax, metric, title in zip(axes, ("RMSE", "bias"), ("RMSE", "Average prediction minus actual RUL")):
+        values = np.array([[r[metric] for r in selected if r["band"] == band] for band in bands])
+        means = values.mean(axis=1)
+        ax.bar(labels, means, width=.58, color="#d0e2ef")
+        for j, seed in enumerate(FINAL_SEEDS):
+            ax.scatter(np.arange(3) + (j-1)*.12, values[:, j], s=35,
+                       color=("#225c88", "#b05926", "#14715e")[j], label=str(seed), zorder=3)
+        ax.set(title=title, ylabel="Cycles", xlabel="Actual remaining cycles")
+        ax.axhline(0, color=".45", linewidth=.8)
+        ax.spines[["top", "right"]].set_visible(False)
+        ax.margins(y=.15)
+    axes[0].legend(title="Seed", frameon=False, loc="upper left")
+    fig.suptitle("FD001 validation engines · LSTM error by remaining life", fontsize=14)
+    fig.savefig(RESULTS / "stage_review.png", dpi=180)
+    plt.close(fig)
+
+
 if __name__ == "__main__":
     plot_results()

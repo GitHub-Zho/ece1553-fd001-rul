@@ -2,6 +2,10 @@
 
 The MLP, GRU and LSTM use the same training engines, sensor order, normalization and prediction endpoints. The package includes FD001 raw files, prepared NumPy arrays, the reproducible LSTM experiment and checkpoints. The PDF handoff gives the experimental protocol and measured LSTM validation results.
 
+## Validation review
+
+[Read the LSTM findings and see the error-by-stage plot](REVIEW.md). The original LSTM remains the team entry. The extra, validation-only pooling experiment has its own checkpoints and is excluded from the main comparison.
+
 ## Start here
 
 Unzip the project and open a terminal in the directory containing this README. Create a Python 3.11–3.13 environment, activate it and run:
@@ -54,7 +58,7 @@ python compare_team.py val
 python compare_team.py test
 ```
 
-Run the last two commands once all three sets of files have arrived and all model settings and checkpoints are frozen. Each comparison writes per-seed and mean/sample-SD tables to results/. Use the official test only for the final comparison. The NASA score sums penalties across engines, so compare it across models on the same split. A larger validation or test set can have a larger total even with a similar per-engine error.
+Run the last two commands once all three sets of files have arrived and all model settings and checkpoints are frozen. Each comparison writes per-seed and mean/sample-SD tables, a paired RMSE difference table, and a chart to `results/`. For timing and parameter reporting, include a `summary.json` beside each prediction file with numeric fields `seconds`, `epochs` and `params` (see the [LSTM example](results/final/seed_42/summary.json)). Missing metadata leaves those fields blank. The paired intervals resample engines jointly across models and seeds. Use the official test only for the final comparison. The NASA score sums penalties across engines, so compare it across models on the same split. A larger validation or test set can have a larger total even with a similar per-engine error.
 
 ## File map
 

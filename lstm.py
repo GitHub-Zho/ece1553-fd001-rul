@@ -3,7 +3,6 @@ import csv
 import json
 import platform
 import time
-from pathlib import Path
 
 import numpy as np
 import torch
@@ -32,14 +31,14 @@ def write_history(path, history):
         writer.writerows(history)
 
 
-def train(trial, seed, folder):
+def train(trial, seed, folder, model_class=RULLSTM):
     folder.mkdir(parents=True, exist_ok=True)
     torch.set_num_threads(1)
     torch.manual_seed(seed)
     training, val = load_inputs("train", "lstm"), load_inputs("val", "lstm")
     x, y, vx = map(torch.from_numpy, (training["x"], training["y_cap"], val["x"]))
     hidden, lr = TRIALS[trial]
-    model = RULLSTM(hidden)
+    model = model_class(hidden)
     optimizer = torch.optim.Adam(model.parameters(), lr=lr)
     best, best_epoch, history = float("inf"), 0, []
     started = time.perf_counter()

@@ -19,7 +19,7 @@ def write_predictions(path, keys, predictions):
             w.writerow([int(engine), int(cycle), float(prediction)])
 
 
-def evaluate(split, path):
+def read_predictions(split, path):
     data = load_inputs(split, "mlp")
     keys = list(map(tuple, data["keys"]))
     with Path(path).open(newline="") as f:
@@ -27,13 +27,26 @@ def evaluate(split, path):
     pred = {(int(r["engine"]), int(r["cycle"])):float(r["pred_RUL"]) for r in rows}
     if len(rows) != len(keys) or set(pred) != set(keys):
         raise ValueError("Prediction keys must match every expected engine and cycle exactly once")
+    values = np.array([pred[k] for k in keys])
+    if not np.isfinite(values).all():
+        raise ValueError(f"Non-finite prediction in {path}")
+    return values
+
+
+def reference_data(split):
+    data = load_inputs(split, "mlp")
     y = data.get("y_raw")
     if split == "test":
         rul = np.loadtxt(RAW / "RUL_FD001.txt")
         if rul.shape != (100,):
             raise ValueError("Expected one official RUL per test engine")
         y = rul[data["keys"][:, 0] - 1]
-    return scores(y, [pred[k] for k in keys])
+    return y
+
+
+def evaluate(split, path):
+    prediction = read_predictions(split, path)
+    return scores(reference_data(split), prediction)
 
 
 if __name__ == "__main__":
