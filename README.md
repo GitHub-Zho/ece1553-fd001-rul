@@ -1,6 +1,6 @@
 # FD001 remaining useful life experiment
 
-The MLP, GRU and LSTM use the same training engines, sensor order, normalization and prediction endpoints. The package includes FD001 raw files, prepared NumPy arrays, the reproducible LSTM experiment and checkpoints. The PDF handoff gives the experimental protocol and measured LSTM validation results.
+The MLP, GRU and LSTM use the same training engines, sensor order, normalization and prediction endpoints. The package includes FD001 raw files, prepared NumPy arrays, the reproducible LSTM experiment and checkpoints. The [team handoff PDF](FD001_Team_Handoff.pdf) covers the protocol, validation findings, and the files each teammate should return. See pages 5–6 for the error analysis, pooling experiment, and final comparison commands.
 
 ## Validation review
 
@@ -8,7 +8,7 @@ The MLP, GRU and LSTM use the same training engines, sensor order, normalization
 
 ## Start here
 
-Unzip the project and open a terminal in the directory containing this README. Create a Python 3.11–3.13 environment, activate it and run:
+Clone the main branch or download its ZIP and open a terminal in the directory containing this README. Create a Python 3.11–3.13 environment, activate it and run:
 
 ```sh
 python -m pip install -r requirements.txt
