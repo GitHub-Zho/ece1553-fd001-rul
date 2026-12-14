@@ -1,0 +1,21 @@
+{
+  "trial": 3,
+  "seed": 43,
+  "layers": "128-64",
+  "activation": "relu",
+  "optimizer": "adam",
+  "lr": 0.003,
+  "params": 10241,
+  "epochs": 22,
+  "best_epoch": 12,
+  "seconds": 1.1162160989999848,
+  "seconds_per_epoch": 0.050737095409090216,
+  "platform": "Linux-6.18.44-fc-v1607-x86_64-with-glibc2.39",
+  "torch_version": "2.15.0+cu132",
+  "threads": 1,
+  "epoch": 12,
+  "train_MSE": 356.4398298270934,
+  "MAE": 28.693772506713866,
+  "RMSE": 36.30447290298049,
+  "NASA": 1363.3702797843011
+}

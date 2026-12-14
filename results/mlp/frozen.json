@@ -1,0 +1,12 @@
+{
+  "trial": 9,
+  "layers": "64-64",
+  "activation": "relu",
+  "optimizer": "sgd",
+  "lr": 3e-05,
+  "seeds": [
+    42,
+    43,
+    44
+  ]
+}

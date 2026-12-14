@@ -1,6 +1,6 @@
 # FD001 remaining useful life experiment
 
-The MLP, GRU and LSTM use the same training engines, sensor order, normalization and prediction endpoints. The package includes FD001 raw files, prepared NumPy arrays, the reproducible LSTM experiment and checkpoints. The [team handoff PDF](FD001_Team_Handoff.pdf) covers the protocol, validation findings, and the files each teammate should return. See pages 5–6 for the error analysis, pooling experiment, and final comparison commands.
+The MLP, GRU and LSTM use the same training engines, sensor order, normalization and prediction endpoints. The package includes FD001 raw files, prepared NumPy arrays, the MLP and LSTM experiments and their checkpoints. The [team handoff PDF](FD001_Team_Handoff.pdf) covers the protocol, validation findings, and the files each teammate should return. See pages 5–6 for the error analysis, pooling experiment, and final comparison commands.
 
 ## Validation review
 
@@ -40,6 +40,12 @@ test = load_inputs("test", model_name)
 
 Use y_cap for training, y_raw for validation scoring. Predictions are continuous values in cycles, with no rounding or clipping. A model returning [N, 1] should squeeze only the last dimension. The evaluation script aligns predictions by engine and cycle even if rows are shuffled. Duplicate, missing or unexpected keys are errors. The sequence loader returns [N, 30, 14] and the MLP loader returns [N, 14]. Test arrays contain observations and keys only.
 
+## MLP baseline
+
+The [MLP results and reproducibility notes](MLP_RESULTS.md) cover all ten completed trials and the three submitted seeds. The team comparison uses SGD trial 9 in `results/mlp/`. Adam and the seed-sensitivity experiments are exploratory. Run `python mlp.py all` in a fresh copy for a full retraining run. To check a submitted validation result directly, run `python evaluate.py val results/mlp/seed_42/val_predictions.csv`.
+
+MLP and LSTM predictions are included. The GRU predictions are still needed for the three-model comparison. The submitted MLP notes report prior test scoring for the MLP and LSTM. Keep the frozen selections and disclose that prior scoring in the report.
+
 ## Teammate return files
 
 For each model, save the three final seeds under `results/mlp/seed_42/` or `results/gru/seed_42/`, substituting 43 and 44 for the other seeds. Each seed directory should contain `val_predictions.csv` and `test_predictions.csv`, both with columns `engine,cycle,pred_RUL`. Include the architecture and settings, trial log, selected epoch, checkpoint, history, trainable parameter count, elapsed training time, epochs run, hardware and software versions. Report time per epoch. Training time in the LSTM summaries includes validation and checkpoint writes through early stopping, excluding data loading. Use the same hardware and thread settings for a direct speed comparison.
@@ -58,7 +64,7 @@ python compare_team.py val
 python compare_team.py test
 ```
 
-Run the last two commands once all three sets of files have arrived and all model settings and checkpoints are frozen. Each comparison writes per-seed and mean/sample-SD tables, a paired RMSE difference table, and a chart to `results/`. For timing and parameter reporting, include a `summary.json` beside each prediction file with numeric fields `seconds`, `epochs` and `params` (see the [LSTM example](results/final/seed_42/summary.json)). Missing metadata leaves those fields blank. The paired intervals resample engines jointly across models and seeds. Use the official test only for the final comparison. The NASA score sums penalties across engines, so compare it across models on the same split. A larger validation or test set can have a larger total even with a similar per-engine error.
+Run the last two commands once all three sets of files have arrived and all model settings and checkpoints are frozen. Each comparison writes per-seed and mean/sample-SD tables, a paired RMSE difference table, and a chart to `results/`. For timing and parameter reporting, include a `summary.json` beside each prediction file with numeric fields `seconds`, `epochs` and `params` (see the [LSTM example](results/final/seed_42/summary.json)). Missing metadata leaves those fields blank. The paired intervals resample engines jointly across models and seeds. Use the frozen predictions for the final comparison. The NASA score sums penalties across engines, so compare it across models on the same split. A larger validation or test set can have a larger total even with a similar per-engine error.
 
 ## File map
 
