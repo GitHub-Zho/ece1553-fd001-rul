@@ -1,0 +1,23 @@
+{
+  "model": "GRU",
+  "trial": 4,
+  "seed": 43,
+  "hidden": 8,
+  "lr": 0.008,
+  "params": 585,
+  "epochs": 42,
+  "best_epoch": 32,
+  "seconds": 9.294756832998246,
+  "seconds_per_epoch": 0.22130373411900586,
+  "threads": 1,
+  "platform": "macOS-14.6.1-arm64-arm-64bit-Mach-O",
+  "processor": "arm",
+  "python_version": "3.13.9",
+  "torch_version": "2.15.0",
+  "numpy_version": "2.3.5",
+  "epoch": 32,
+  "train_MSE": 160.54109261277074,
+  "MAE": 22.6176399230957,
+  "RMSE": 29.80391382341194,
+  "NASA": 698.5997116725886
+}
