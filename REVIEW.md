@@ -1,6 +1,6 @@
 # What the LSTM learned on FD001
 
-The original LSTM remains the team entry. Its mean validation RMSE was **34.71 cycles** across seeds 42, 43 and 44. The extra analysis below uses the same 20 development engines. Official test performance and the three-model ranking are pending the other two models.
+The original LSTM is the LSTM baseline in the [frozen three-model comparison](README.md#frozen-validation-results). Its mean validation RMSE was **34.71 cycles** across seeds 42, 43 and 44. The extra analysis below uses the same 20 development engines.
 
 ## How much does the model miss by near failure?
 
