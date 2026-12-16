@@ -6,6 +6,8 @@
 
 We estimate how many operating cycles a simulated turbofan engine has left using the FD001 subset of NASA C-MAPSS. The project compares a last-cycle MLP baseline against GRU and LSTM models that use 30-cycle sensor windows.
 
+**Start with the [unified experiment review](REVIEW.md)** for the shared protocol, all 30 logged tuning trials, nine frozen runs, and the validation and test comparison.
+
 ## Quick start
 
 From a fresh checkout with Python 3.12:
@@ -75,7 +77,7 @@ The frozen checkpoints and prediction files are kept as submitted, including wea
 | [`mlp.py`](mlp.py), [`gru.py`](gru.py), [`lstm.py`](lstm.py) | Model implementations |
 | [`evaluate.py`](evaluate.py), [`metrics.py`](metrics.py), [`compare_team.py`](compare_team.py) | Endpoint alignment, RMSE/MAE/NASA score and model comparison |
 | [`raw/`](raw/), [`prepared/`](prepared/) | FD001 files, prepared arrays, scaler metadata and engine manifest |
-| [`REVIEW.md`](REVIEW.md), [`MLP_RESULTS.md`](MLP_RESULTS.md), [`FD001_Team_Handoff.pdf`](FD001_Team_Handoff.pdf) | Diagnostics, reproducibility notes and original team protocol |
+| [`REVIEW.md`](REVIEW.md), [`MLP_RESULTS.md`](MLP_RESULTS.md), [`FD001_Team_Handoff.pdf`](FD001_Team_Handoff.pdf) | Unified experiment review, MLP diagnostics, and original team protocol |
 
 ## Data and reference
 
