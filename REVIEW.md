@@ -97,9 +97,11 @@ GRU and LSTM use cycle 1 through the listed endpoint (e.g., 1–10 at cycle 10).
 
 * Cycle 1 is shown as a one-cycle-MLP diagnostic **outside the shared training/evaluation endpoint range** (which begins at 5); dashes mean not reported under this protocol. † Cycle 56 is the **only** row used for this engine’s validation score. The other rows are a retrospective illustration.
 
-![Engine 7: signed-error dots at selected checkpoints; zero is ground truth](docs/fd001-validation-engine-7.svg)
+![Engine 7: separate prediction curves and a zoom near failure](docs/fd001-validation-engine-7-curves.svg)
 
-The dot chart centers every row on its ground truth: left of zero means underestimation, right means overestimation. [Every cycle 1–259, all seed predictions, means and signed errors](docs/fd001-validation-engine-7.csv) · [Official test scatter plots](docs/fd001-test-predictions.svg) · [100-engine test table](docs/fd001-test-predictions.csv).
+Each colored curve connects the **mean of the actual model predictions at consecutive cycles**; no smoothing or trend was fitted. The dashed truth is straight because each observed cycle reduces remaining life by one. Only cycle 56 is part of validation. At early points, the curves cluster near 125 while the true RUL is much higher. The training target cap is consistent with that pattern, but does not hard-limit predictions or prove the cause.
+
+[Error dot plot for the selected rows](docs/fd001-validation-engine-7.svg) · [Every cycle 1–259 and all seed predictions](docs/fd001-validation-engine-7.csv) · [100-engine test table](docs/fd001-test-predictions.csv).
 
 ## 4. What the results do and do not show
 
@@ -108,6 +110,10 @@ The dot chart centers every row on its ground truth: left of zero means underest
 | Five-cycle dense − one-cycle dense | +1.82 [+0.60, +3.13] |
 | Five-cycle stride-5 − five-cycle dense | +0.34 [-0.07, +0.71] |
 | Full-history LSTM − full-history GRU | +6.42 [+3.55, +9.26] |
+
+![Official-test RMSE by actual remaining-life band](docs/fd001-test-rul-bands.svg)
+
+The single engine illustrates how predictions behave; the **100-engine test set** checks whether differences show up more broadly. For the 25 engines with at most 30 cycles left, GRU's RMSE is **3.62** and LSTM's is **17.34**; the MLP variants range from **25.03 to 26.72**. For the 11 engines with true RUL above 125, the five-cycle MLP variants instead have lower RMSE than either recurrent model. These are descriptive bands formed using the true test labels, not new evaluation splits or deployable rules. [Band counts and scores](docs/fd001-test-rul-bands.csv) · [Test scatter plots](docs/fd001-test-predictions.svg).
 
 - **Input length:** The one-cycle dense MLP had lower test RMSE than the five-cycle dense MLP on these matched engines. The longer MLP also has more input weights, so this comparison does not hold the parameter budget fixed.
 - **Stride:** Sampling every fifth cycle uses about **80% fewer training targets**, but the paired interval does not clearly separate the two five-cycle MLPs. The implementation masks loss after computing outputs, so this is not a measured speedup.

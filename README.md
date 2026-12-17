@@ -30,9 +30,10 @@ The example is held-out development engine 7 at cycle 56. Actual RUL is 203 cycl
 python render_review.py
 python visualize_trajectory.py
 python visualize_dataset.py
+python plot_rul_comparison.py
 ```
 
-These commands read the frozen files; they do not retrain. See the [real sensor inputs](docs/fd001-data-inputs.svg) and [engine split](docs/fd001-data-split.svg). The overview includes [per-seed scores and bootstrap intervals](docs/fd001-results.md), [training curves](docs/fd001-training-curves.svg), [official-test predictions vs. true RUL](docs/fd001-test-predictions.svg), and [a full-cycle worked-engine CSV](docs/fd001-validation-engine-7.csv) showing ground truth, seed predictions, means, and signed errors. The [test prediction table](docs/fd001-test-predictions.csv) has one row per official test engine.
+These commands read the frozen files; they do not retrain. See the [real sensor inputs](docs/fd001-data-inputs.svg), [engine split](docs/fd001-data-split.svg), [per-model RUL curves](docs/fd001-validation-engine-7-curves.svg) and [test errors by RUL band](docs/fd001-test-rul-bands.svg). The overview includes [per-seed scores and bootstrap intervals](docs/fd001-results.md), [training curves](docs/fd001-training-curves.svg), [official-test predictions vs. true RUL](docs/fd001-test-predictions.svg), and [a full-cycle worked-engine CSV](docs/fd001-validation-engine-7.csv) showing ground truth, seed predictions, means, and signed errors. The [test prediction table](docs/fd001-test-predictions.csv) has one row per official test engine.
 
 Training runs exactly **80 epochs with no early stopping**. Each seed's benchmark checkpoint is the one with the lowest validation RMSE among those 80 epochs, not automatically the last epoch. To retrain, use a new output directory; the bundled checkpoints are the benchmark record.
 
@@ -43,6 +44,7 @@ done
 python experiment.py --output runs/retrain score
 python render_review.py --results runs/retrain --out runs/retrain/docs
 python visualize_trajectory.py --results runs/retrain --out runs/retrain/docs
+python plot_rul_comparison.py --docs runs/retrain/docs
 ```
 
 `score` reloads the 15 final checkpoints, verifies validation scores and evaluates the official test data. Do not use test scores to revise the configuration.
