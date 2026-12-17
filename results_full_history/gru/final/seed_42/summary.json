@@ -6,14 +6,13 @@
   "optimizer": "Adam",
   "parameters": 1553,
   "best_epoch": 57,
-  "stop_epoch": 67,
-  "max_epochs": 80,
-  "patience": 10,
   "engines_per_batch": 8,
   "training_endpoint_count": 16207,
+  "training_stride": 1,
   "validation": {
     "MAE": 15.643288326263427,
     "RMSE": 25.60852769268073,
     "NASA": 609.1832229164256
-  }
+  },
+  "epochs_completed": 80
 }

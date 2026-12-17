@@ -1,10 +1,15 @@
 """Invariants for the active FD001 experiment."""
+import csv
+import tempfile
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 import torch
 
-from experiment import Predictor, bootstrap, development, eval_batch, predict, training_batch
+from experiment import (Predictor, bootstrap, development, eval_batch, fit,
+                        fixed_settings, predict, training_batch, validate_checkpoint)
 
 
 class InputProtocolTests(unittest.TestCase):
@@ -60,6 +65,27 @@ class InputProtocolTests(unittest.TestCase):
         self.assertEqual(sum(len(x) // 5 for _, x in train), 3273)
         self.assertEqual([(len(x), y) for i, x, y in val if i == 7], [(56, 203)])
         self.assertTrue((hi > lo).all())
+
+    def test_active_protocol_trains_through_80_and_keeps_best_epoch(self):
+        train = [(1, torch.linspace(0, 1, 140).reshape(10, 14))]
+        val = [(2, torch.zeros(5, 14), 8)]
+        config = fixed_settings("mlp")
+        with tempfile.TemporaryDirectory() as d:
+            dest = Path(d) / "run"
+            # Tied validation errors retain epoch 1 but must not end training.
+            with patch("experiment.scores", return_value={"RMSE": 9.0}):
+                result = fit("mlp", config["width"], config["learning_rate"], 42, train, val, dest)
+            self.assertEqual((result["best_epoch"], result["epochs_completed"]), (1, 80))
+            with (dest / "history.csv").open(newline="") as f:
+                history = list(csv.DictReader(f))
+            self.assertEqual([int(r["epoch"]) for r in history], list(range(1, 81)))
+            self.assertLess(float(history[-1]["train_capped_MSE_cycles_squared"]),
+                            float(history[0]["train_capped_MSE_cycles_squared"]))
+            self.assertEqual(validate_checkpoint(dest, config, 42)["best_epoch"], 1)
+            self.assertFalse((dest / "last.pt").exists())
+            (dest / "history.csv").write_text("".join((dest / "history.csv").read_text().splitlines(keepends=True)[:-1]))
+            with self.assertRaises(ValueError):
+                validate_checkpoint(dest, config, 42)
 
     def test_paired_bootstrap_orientation(self):
         y = np.array([12., 13., 14.])

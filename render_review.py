@@ -47,10 +47,16 @@ def index_predictions(path):
 
 
 def reference_labels(root):
-    manifest = csv_rows(root / "prepared" / "engine_manifest.csv")
-    val = {(int(r["engine"]), int(r["last_endpoint"])):
-           int(r["trajectory_length"]) - int(r["last_endpoint"])
-           for r in manifest if r["split"] == "val"}
+    manifest = csv_rows(root / "prepared" / "validation_manifest.csv")
+    dev_cycles = {int(engine): int(cycle) for engine, cycle in
+                  np.loadtxt(root / "raw" / "train_FD001.txt", usecols=(0, 1))}
+    if len(manifest) != 20 or len({int(r["engine"]) for r in manifest}) != 20:
+        raise ValueError("Expected 20 unique validation engines")
+    if any(dev_cycles[int(r["engine"])] != int(r["trajectory_length"]) for r in manifest):
+        raise ValueError("Validation trajectory lengths differ from raw data")
+    val = {(int(r["engine"]), int(r["cutoff_cycle"])):
+           int(r["trajectory_length"]) - int(r["cutoff_cycle"])
+           for r in manifest}
     test_rul = np.loadtxt(root / "raw" / "RUL_FD001.txt")
     test_cycles = {int(engine): int(cycle) for engine, cycle in
                    np.loadtxt(root / "raw" / "test_FD001.txt", usecols=(0, 1))}
@@ -87,6 +93,8 @@ def generate(root, results, out):
                 lines.append(f"| {model.upper()} | {seed} | " +
                              " | ".join(f"{x:.2f}" for x in score(actual, pred)) + " |")
                 histories[(model, seed)] = csv_rows(folder / "history.csv")
+                if [int(row["epoch"]) for row in histories[(model, seed)]] != list(range(1, 81)):
+                    raise ValueError(f"Expected all 80 epochs: {folder}")
             model_preds.append(pred_samples)
         model_preds = np.array(model_preds)
         if split == "test":
@@ -150,7 +158,7 @@ def generate(root, results, out):
     axes[0,0].set_ylabel("Training loss (logged MSE)")
     axes[1,0].set_ylabel("Uncapped validation RMSE (cycles)")
     axes[0,0].legend(frameon=False)
-    fig.suptitle("FD001 training histories · dots mark selected validation epochs")
+    fig.suptitle("FD001 training histories · 80 epochs, no early stopping · dots mark validation-best checkpoints")
     fig.savefig(out / "fd001-training-curves.svg", metadata={"Date": None})
     plt.close(fig)
     fig, panels = plt.subplots(2, 2, figsize=(8, 7.2), sharex=True, sharey=True,

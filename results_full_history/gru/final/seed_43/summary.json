@@ -5,15 +5,14 @@
   "learning_rate": 0.008,
   "optimizer": "Adam",
   "parameters": 1553,
-  "best_epoch": 12,
-  "stop_epoch": 22,
-  "max_epochs": 80,
-  "patience": 10,
+  "best_epoch": 71,
   "engines_per_batch": 8,
   "training_endpoint_count": 16207,
+  "training_stride": 1,
   "validation": {
-    "MAE": 26.846782684326172,
-    "RMSE": 33.83414659651069,
-    "NASA": 1150.532864751506
-  }
+    "MAE": 18.0177734375,
+    "RMSE": 26.62960424023675,
+    "NASA": 588.8062807825381
+  },
+  "epochs_completed": 80
 }

@@ -18,12 +18,16 @@ OUTPUT = ROOT / "results_full_history"
 MODELS = ("mlp", "mlp_stride5", "gru", "lstm")
 MIN_CYCLE = 5
 ENGINES_PER_BATCH = 8
-MAX_EPOCHS = 80
-PATIENCE = 10
+TRAINING_EPOCHS = 80
 THREADS = 1
-# Model-appropriate widths, common optimizer/LR grid and number of trials.
-WIDTHS = {"mlp": (32, 64), "mlp_stride5": (32, 64), "gru": (8, 16), "lstm": (8, 16)}
-RATES = (.003, .008)
+FIXED_WIDTHS = {"mlp": 32, "mlp_stride5": 32, "gru": 16, "lstm": 16}
+LEARNING_RATE = .008
+VALIDATION_MANIFEST = ROOT / "prepared" / "validation_manifest.csv"
+
+
+def fixed_settings(model):
+    return dict(model=model, width=FIXED_WIDTHS[model], optimizer="Adam",
+                learning_rate=LEARNING_RATE)
 
 
 def write_json(path, obj):
@@ -60,10 +64,15 @@ def development():
     lo, hi = rows.min(axis=0), rows.max(axis=0)
     if not np.all(hi > lo):
         raise ValueError("A selected sensor has no training variation")
-    # Hold the previously established validation endpoints fixed, not the
-    # training start. Reproduce their original cutoff-generator bounds.
-    rng = np.random.default_rng(CUTOFF_SEED)
-    cutoffs = {i: int(rng.integers(30, len(dev[i]))) for i in val}
+    with VALIDATION_MANIFEST.open(newline="") as f:
+        manifest = list(csv.DictReader(f))
+    cutoffs = {int(row["engine"]): int(row["cutoff_cycle"]) for row in manifest}
+    if len(manifest) != len(cutoffs) or sorted(cutoffs) != val:
+        raise ValueError("Validation manifest keys do not match the held-out engine split")
+    for row in manifest:
+        i = int(row["engine"])
+        if int(row["trajectory_length"]) != len(dev[i]) or not MIN_CYCLE <= cutoffs[i] < len(dev[i]):
+            raise ValueError(f"Invalid fixed cutoff for validation engine {i}")
     scale = lambda x: torch.from_numpy(((x - lo) / (hi - lo)).astype(np.float32))
     return [(i, scale(dev[i])) for i in train], [(i, scale(dev[i][:cutoffs[i]]), len(dev[i]) - cutoffs[i]) for i in val], lo, hi
 
@@ -122,8 +131,7 @@ def predict(net, batch):
     return (net(x)[torch.arange(len(end)), end] * CAP).numpy()
 
 
-def fit(kind, width, lr, seed, train, val, dest, epochs=MAX_EPOCHS, *,
-        patience=PATIENCE, save_last=False):
+def fit(kind, width, lr, seed, train, val, dest):
     random.seed(seed)
     np_rng = np.random.default_rng(seed)
     torch.manual_seed(seed)
@@ -133,7 +141,7 @@ def fit(kind, width, lr, seed, train, val, dest, epochs=MAX_EPOCHS, *,
     vb = eval_batch(val)
     stride = 5 if kind == "mlp_stride5" else 1
     history, best, best_epoch = [], float("inf"), None
-    for epoch in range(1, epochs + 1):
+    for epoch in range(1, TRAINING_EPOCHS + 1):
         net.train()
         order = np_rng.permutation(len(train))
         n, total = 0, 0.0
@@ -154,17 +162,13 @@ def fit(kind, width, lr, seed, train, val, dest, epochs=MAX_EPOCHS, *,
             best, best_epoch = rmse, epoch
             state = {k: v.detach().clone() for k, v in net.state_dict().items()}
             best_predictions = vp
-        if patience is not None and epoch - best_epoch >= patience:
-            break
     dest.mkdir(parents=True, exist_ok=True)
     torch.save(state, dest / "best.pt")
-    if save_last:
-        torch.save(net.state_dict(), dest / "last.pt")
     write_csv(dest / "history.csv", ("epoch", "train_capped_MSE_cycles_squared", "validation_RMSE_cycles"), history)
     save_predictions(dest / "val_predictions.csv", val, best_predictions)
     summary = dict(model=kind, seed=seed, width=width, learning_rate=lr,
                    optimizer="Adam", parameters=sum(p.numel() for p in net.parameters()),
-                   best_epoch=best_epoch, stop_epoch=epoch, max_epochs=epochs, patience=patience,
+                   best_epoch=best_epoch, epochs_completed=TRAINING_EPOCHS,
                    engines_per_batch=ENGINES_PER_BATCH, training_endpoint_count=n, training_stride=stride,
                    validation=scores(vy, best_predictions))
     write_json(dest / "summary.json", summary)
@@ -178,26 +182,42 @@ def save_predictions(path, items, predictions):
               ((i, len(x), float(y), float(p)) for (i, x, y), p in zip(items, predictions)))
 
 
-def train_model(model, output, epochs):
-    train, val, _, _ = development()
+def train_model(model, output, seeds=FINAL_SEEDS):
+    """Train the fixed architecture through epoch 80 before selecting a checkpoint."""
     root = output / model
-    if (root / "frozen.json").exists():
-        raise FileExistsError(f"Run outputs already exist: {root}")
-    tried = []
-    for width in WIDTHS[model]:
-        for lr in RATES:
-            name = f"h{width}_lr{lr}"
-            summary = fit(model, width, lr, FINAL_SEEDS[0], train, val, root / "tuning" / name, epochs)
-            tried.append((summary, name))
-    best, folder = min(tried, key=lambda v: v[0]["validation"]["RMSE"])
-    write_json(root / "frozen.json", {**best, "selected_trial": folder})
-    # Reuse seed 42: exact same data, shuffled batches, settings, initialization.
-    # Copy artifacts instead of retraining a duplicate of the winning tuning run.
-    import shutil
-    shutil.copytree(root / "tuning" / folder, root / "final" / f"seed_{FINAL_SEEDS[0]}")
-    for seed in FINAL_SEEDS[1:]:
-        fit(model, best["width"], best["learning_rate"], seed, train, val,
-            root / "final" / f"seed_{seed}", epochs)
+    settings = fixed_settings(model)
+    config_path = root / "frozen.json"
+    if config_path.is_file() and json.loads(config_path.read_text()) != settings:
+        raise ValueError(f"Existing model configuration does not match: {config_path}")
+    destinations = {seed: root / "final" / f"seed_{seed}" for seed in seeds}
+    for dest in destinations.values():
+        if dest.exists():
+            raise FileExistsError(f"Run output already exists: {dest}")
+    train, val, _, _ = development()
+    root.mkdir(parents=True, exist_ok=True)
+    if not config_path.exists():
+        write_json(config_path, settings)
+    for seed, dest in destinations.items():
+        fit(model, settings["width"], settings["learning_rate"], seed, train, val, dest)
+
+
+def validate_checkpoint(dest, settings, seed):
+    """Refuse incomplete runs or checkpoints not selected by validation RMSE."""
+    record = json.loads((dest / "summary.json").read_text())
+    if (any(record[k] != settings[k] for k in settings)
+            or record["seed"] != seed or record["epochs_completed"] != TRAINING_EPOCHS):
+        raise ValueError(f"Checkpoint metadata is not the active 80-epoch protocol: {dest}")
+    with (dest / "history.csv").open(newline="") as f:
+        h = list(csv.DictReader(f))
+    if [int(r["epoch"]) for r in h] != list(range(1, TRAINING_EPOCHS + 1)):
+        raise ValueError(f"Expected one training record per epoch: {dest}")
+    rmse = np.array([float(r["validation_RMSE_cycles"]) for r in h])
+    if not np.isfinite(rmse).all():
+        raise ValueError(f"Validation history contains a non-finite error: {dest}")
+    idx = int(rmse.argmin())
+    if idx + 1 != record["best_epoch"] or not np.isclose(rmse[idx], record["validation"]["RMSE"], atol=1e-6):
+        raise ValueError(f"Checkpoint does not match the validation-selected epoch: {dest}")
+    return record
 
 
 def bootstrap(y, ap, bp, draws=5000, seed=1553):
@@ -214,10 +234,17 @@ def bootstrap(y, ap, bp, draws=5000, seed=1553):
 def evaluate_all(output):
     # Official test is opened only after every configuration and checkpoint
     # exists; none of it is referenced by development()/fit().
+    records = {}
     for model in MODELS:
-        if not (output / model / "frozen.json").is_file() or not all(
-                (output / model / "final" / f"seed_{seed}" / "best.pt").is_file() for seed in FINAL_SEEDS):
-            raise FileNotFoundError(f"Freeze all 12 final checkpoints before official test: missing {model}")
+        root = output / model
+        settings = json.loads((root / "frozen.json").read_text())
+        if settings != fixed_settings(model):
+            raise ValueError(f"Unexpected fixed model settings: {root}")
+        for seed in FINAL_SEEDS:
+            dest = root / "final" / f"seed_{seed}"
+            if not (dest / "best.pt").is_file():
+                raise FileNotFoundError(f"Complete all 12 final checkpoints before test: {dest}")
+            records[model, seed] = validate_checkpoint(dest, settings, seed)
     train, val, lo, hi = development()
     raw = raw_engines("test")
     truth = np.loadtxt(RAW / "RUL_FD001.txt")
@@ -238,7 +265,9 @@ def evaluate_all(output):
         torch=torch.__version__, numpy=np.__version__, cap=CAP, sensors=SENSORS,
         minimum=lo.tolist(), maximum=hi.tolist(), split_seed=SPLIT_SEED,
         validation_cutoff_seed=CUTOFF_SEED, final_seeds=FINAL_SEEDS,
-        train_endpoints=len(train_lengths), stride5_train_endpoints=sum(len(x)//5 for _, x in train), max_epochs=MAX_EPOCHS, patience=PATIENCE,
+        train_endpoints=len(train_lengths), stride5_train_endpoints=sum(len(x)//5 for _, x in train), training_epochs=TRAINING_EPOCHS,
+        stopping_rule="fixed epoch count", checkpoint_selection="minimum validation RMSE",
+        fixed_configurations={m: fixed_settings(m) for m in MODELS},
         engine_batch_size=ENGINES_PER_BATCH, clip_grad_norm=5.0, cpu_threads=THREADS,
         length_stats={k: dict(count=len(v), min=int(np.min(v)), median=float(np.median(v)), max=int(np.max(v))) for k,v in lengths.items()},
         raw_sha256={p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(RAW.glob("*FD001.txt"))}))
@@ -246,13 +275,10 @@ def evaluate_all(output):
     batches = {s: eval_batch(items) for s, items in (("val", val), ("test", test))}
     rows = []
     for model in MODELS:
-        frozen = json.loads((output / model / "frozen.json").read_text())
         for seed in FINAL_SEEDS:
             dest = output / model / "final" / f"seed_{seed}"
-            record = json.loads((dest / "summary.json").read_text())
-            if any(record[k] != frozen[k] for k in ("model", "width", "learning_rate")) or record["seed"] != seed:
-                raise ValueError(f"Checkpoint metadata disagrees with frozen configuration: {dest}")
-            net = Predictor(model, frozen["width"])
+            record = records[model, seed]
+            net = Predictor(model, record["width"])
             net.load_state_dict(torch.load(dest / "best.pt", map_location="cpu", weights_only=True))
             for split, items in (("val", val), ("test", test)):
                 p = predict(net, batches[split])
@@ -302,7 +328,7 @@ def main():
     cmds = p.add_subparsers(dest="action", required=True)
     t = cmds.add_parser("train")
     t.add_argument("model", choices=MODELS)
-    t.add_argument("--epochs", type=int, default=MAX_EPOCHS, help="use only for a separate smoke-test output")
+    t.add_argument("--seed", type=int, choices=FINAL_SEEDS, help="retrain only one of the fixed seeds")
     cmds.add_parser("score")
     d = cmds.add_parser("demo")
     d.add_argument("model", choices=MODELS)
@@ -313,9 +339,7 @@ def main():
     torch.set_num_threads(THREADS)
     torch.use_deterministic_algorithms(True)
     if args.action == "train":
-        if not 1 <= args.epochs <= MAX_EPOCHS:
-            p.error(f"--epochs must be in [1, {MAX_EPOCHS}]")
-        train_model(args.model, args.output, args.epochs)
+        train_model(args.model, args.output, (args.seed,) if args.seed is not None else FINAL_SEEDS)
     elif args.action == "score":
         evaluate_all(args.output)
     else:

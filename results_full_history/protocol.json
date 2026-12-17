@@ -59,8 +59,35 @@
   ],
   "train_endpoints": 16207,
   "stride5_train_endpoints": 3273,
-  "max_epochs": 80,
-  "patience": 10,
+  "training_epochs": 80,
+  "stopping_rule": "fixed epoch count",
+  "checkpoint_selection": "minimum validation RMSE",
+  "fixed_configurations": {
+    "mlp": {
+      "model": "mlp",
+      "width": 32,
+      "optimizer": "Adam",
+      "learning_rate": 0.008
+    },
+    "mlp_stride5": {
+      "model": "mlp_stride5",
+      "width": 32,
+      "optimizer": "Adam",
+      "learning_rate": 0.008
+    },
+    "gru": {
+      "model": "gru",
+      "width": 16,
+      "optimizer": "Adam",
+      "learning_rate": 0.008
+    },
+    "lstm": {
+      "model": "lstm",
+      "width": 16,
+      "optimizer": "Adam",
+      "learning_rate": 0.008
+    }
+  },
   "engine_batch_size": 8,
   "clip_grad_norm": 5.0,
   "cpu_threads": 1,
