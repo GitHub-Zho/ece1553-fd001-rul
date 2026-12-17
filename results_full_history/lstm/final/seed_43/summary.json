@@ -1,0 +1,19 @@
+{
+  "model": "lstm",
+  "seed": 43,
+  "width": 16,
+  "learning_rate": 0.008,
+  "optimizer": "Adam",
+  "parameters": 2065,
+  "best_epoch": 66,
+  "stop_epoch": 76,
+  "max_epochs": 80,
+  "patience": 10,
+  "engines_per_batch": 8,
+  "training_endpoint_count": 16207,
+  "validation": {
+    "MAE": 17.985139846801758,
+    "RMSE": 27.065578508100433,
+    "NASA": 752.3495753050333
+  }
+}

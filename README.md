@@ -1,84 +1,50 @@
-# Turbofan Remaining Useful Life Prediction
+# Turbofan remaining useful life on FD001
 
-**University of Toronto · ECE1553H Applied Deep Learning · Fall 2026**
+**University of Toronto · ECE1553H Applied Deep Learning · Fall 2026 · Group 14**
 
-**Team:** Yuchen Zhou (shared data and evaluation pipeline, LSTM), Jay Soni (MLP), and Justine Meriel (GRU).
+Yuchen Zhou (LSTM), Jay Soni (MLP), and Justine Meriel (GRU). Data, evaluation, and reporting are shared across the comparison.
 
-We estimate how many operating cycles a simulated turbofan engine has left using the FD001 subset of NASA C-MAPSS. The project compares a last-cycle MLP baseline against GRU and LSTM models that use 30-cycle sensor windows.
+Given 14 simulated turbofan sensor channels, estimate the remaining operating cycles at the latest observed cycle. The MLP reads the last five observations. GRU and LSTM read every observation from cycle 1 through the prediction endpoint. An additional MLP run isolates the effect of sampling training endpoints every fifth cycle rather than every cycle.
 
-**Start with the [unified experiment review](REVIEW.md)** for the shared protocol, all 30 logged tuning trials, nine frozen runs, and the validation and test comparison.
+**Start with the [experiment review](REVIEW.md), then open the [results tables](docs/fd001-results.md) or [engine-level trajectory](docs/fd001-validation-engine-7.svg).**
 
-## Quick start
+## Run a prediction
 
-From a fresh checkout with Python 3.12:
+Install [the requirements](requirements.txt) in a fresh Python environment. The frozen runs used Python 3.12 and PyTorch 2.6.0 CPU; see [run metadata](results_full_history/protocol.json) for exact versions and data hashes.
 
 ```sh
-git clone https://github.com/GitHub-Zho/ece1553-fd001-rul.git
-cd ece1553-fd001-rul
-python -m venv .venv
-# Activate the environment: source .venv/bin/activate (macOS/Linux)
-# or .venv\Scripts\Activate.ps1 (Windows PowerShell).
 python -m pip install -r requirements.txt
-python verify.py
-python -m unittest -v test_comparison
-python compare_team.py val
+python -m unittest -v test_experiment
+python experiment.py demo mlp
+python experiment.py demo mlp_stride5
+python experiment.py demo gru
+python experiment.py demo lstm
 ```
 
-The repo includes the raw files, prepared inputs, and frozen prediction CSVs, so this workflow does not retrain models or score official test labels. The validation comparison writes per-seed metrics, an aggregate table, paired RMSE differences, and a chart to `results/`. Run `python data.py` only if you need to regenerate the prepared arrays.
+The example is held-out development engine 7 at cycle 56. Actual RUL is 203 cycles. Pass `--seed 43`, `--engine 7` or `--cycle 55` after the model to change the example. Both MLPs can predict at any observed endpoint from cycle 5 onward, even though one sees only multiples of five during training.
 
-## Demo: one prediction from a frozen checkpoint
+## Evaluate and explore
 
-Run this snippet from the repository root. It reads a trained GRU checkpoint and predicts RUL for the first validation window without changing any files.
-
-```python
-import torch
-from gru import RULGRU
-from windows import load_inputs
-
-val = load_inputs("val", "gru")
-model = RULGRU(hidden=8)
-model.load_state_dict(torch.load(
-    "results/gru/seed_42/best.pt", map_location="cpu", weights_only=True
-))
-model.eval()
-with torch.inference_mode():
-    predicted = model(torch.from_numpy(val["x"][:1])).item()
-engine, cycle = map(int, val["keys"][0])
-actual = val["y_raw"][0]
-print(f"Engine {engine}, cycle {cycle}: predicted {predicted:.2f}, actual {actual:.0f} cycles")
+```sh
+python render_review.py
+python visualize_trajectory.py
 ```
 
-See [`gru_walkthrough.ipynb`](gru_walkthrough.ipynb) for the full GRU workflow. Use a disposable checkout for retraining or running the walkthrough end to end, because those workflows can replace the bundled results.
+These commands read the frozen files; they do not retrain. The overview includes [per-seed scores and bootstrap intervals](docs/fd001-results.md), [training curves](docs/fd001-training-curves.svg), [official-test predictions vs. true RUL](docs/fd001-test-predictions.svg), and [a worked-engine CSV](docs/fd001-validation-engine-7.csv) showing actual RUL, all seed predictions, three-seed means, and sample standard deviations. The [test prediction table](docs/fd001-test-predictions.csv) has one row per official test engine.
 
-## Experimental setup
+To retrain, use a new output directory; the bundled checkpoints are the benchmark record.
 
-- **Split and preprocessing:** 80 development engines for training, 20 for validation, and 100 separate official test engines. Scaling is fitted on training engines only. All models use the same 14 sensors and matched `(engine, cycle)` endpoints, with one fixed validation cutoff per engine.
-- **Inputs and target:** The MLP uses the last cycle of each window; the GRU and LSTM use all 30 cycles. Training minimizes MSE on RUL targets capped at 125 cycles. Evaluation uses uncapped labels and continuous, unclipped predictions.
-- **Selection:** Model configurations were selected using validation RMSE, then refit with seeds 42, 43, and 44. The shared protocol uses batch size 256, at most 100 epochs, and early stopping with patience 10. The MLP uses a different search space from the recurrent models; its tuning notes document the learning-rate retries.
+```sh
+for model in mlp mlp_stride5 gru lstm; do
+  python experiment.py --output runs/retrain train "$model"
+done
+python experiment.py --output runs/retrain score
+python render_review.py --results runs/retrain --out runs/retrain/docs
+python visualize_trajectory.py --results runs/retrain --out runs/retrain/docs
+```
 
-## Frozen validation results
+`score` reloads the 12 final checkpoints, verifies validation scores and evaluates the official test data. Do not use test scores to revise the configuration.
 
-| Model | Validation RMSE (cycles, mean ± sample SD) | Trainable parameters | Frozen results |
-| --- | ---: | ---: | --- |
-| GRU | **30.00 ± 0.34** | 585 | [`results/gru/`](results/gru/) |
-| LSTM | 34.71 ± 3.91 | 777 | [`results/final/`](results/final/) |
-| MLP | 40.20 ± 6.83 | 5,185 | [`results/mlp/`](results/mlp/) |
-
-GRU had the lowest mean RMSE and smallest seed-to-seed spread on these 20 validation endpoints. This is a validation result, not a claim about the official test ranking. The MLP comparison changes both architecture and access to sensor history, and run times from different machines are not directly comparable.
-
-The frozen checkpoints and prediction files are kept as submitted, including weaker seeds. When running the official test evaluation, use the frozen predictions (`python compare_team.py test`) and do not use test scores to revise model choices. The [MLP notes](MLP_RESULTS.md) document prior viewing of some MLP and LSTM test scores.
-
-## Repository map
-
-| Path | Purpose |
-| --- | --- |
-| [`config.py`](config.py), [`data.py`](data.py), [`windows.py`](windows.py) | Shared split, sensor preprocessing and model inputs |
-| [`verify.py`](verify.py), [`test_comparison.py`](test_comparison.py) | Data alignment checks and regression tests |
-| [`mlp.py`](mlp.py), [`gru.py`](gru.py), [`lstm.py`](lstm.py) | Model implementations |
-| [`evaluate.py`](evaluate.py), [`metrics.py`](metrics.py), [`compare_team.py`](compare_team.py) | Endpoint alignment, RMSE/MAE/NASA score and model comparison |
-| [`raw/`](raw/), [`prepared/`](prepared/) | FD001 files, prepared arrays, scaler metadata and engine manifest |
-| [`REVIEW.md`](REVIEW.md), [`MLP_RESULTS.md`](MLP_RESULTS.md), [`FD001_Team_Handoff.pdf`](FD001_Team_Handoff.pdf) | Unified experiment review, MLP diagnostics, and original team protocol |
-
-## Data and reference
-
-NASA Ames Prognostics Center of Excellence, Turbofan Engine Degradation Simulation (C-MAPSS). Archive: [`CMAPSSData.zip`](https://zenodo.org/records/15346912); see the [original dataset readme](raw/readme.txt) for the FD001 file format. Reference: A. Saxena, K. Goebel, D. Simon, and N. Eklund, “Damage Propagation Modeling for Aircraft Engine Run-to-Failure Simulation,” PHM 2008.
+- [experiment.py](experiment.py): preprocessing, training, checkpoint selection, prediction and scoring.
+- [results_full_history/](results_full_history/): run metadata, tuning logs, final checkpoint files and raw predictions.
+- [raw/](raw/): NASA FD001 simulator data and [original dataset notes](raw/readme.txt). Citation: Saxena, Goebel, Simon and Eklund, *Damage Propagation Modeling for Aircraft Engine Run-to-Failure Simulation*, PHM 2008. [Dataset archive](https://zenodo.org/records/15346912).

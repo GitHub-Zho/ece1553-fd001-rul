@@ -1,0 +1,20 @@
+{
+  "model": "mlp_stride5",
+  "seed": 42,
+  "width": 32,
+  "learning_rate": 0.003,
+  "optimizer": "Adam",
+  "parameters": 3361,
+  "best_epoch": 19,
+  "stop_epoch": 29,
+  "max_epochs": 80,
+  "patience": 10,
+  "engines_per_batch": 8,
+  "training_endpoint_count": 3273,
+  "training_stride": 5,
+  "validation": {
+    "MAE": 27.932849311828612,
+    "RMSE": 34.85368857268355,
+    "NASA": 2027.1757868003751
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "model": "mlp",
+  "seed": 43,
+  "width": 32,
+  "learning_rate": 0.008,
+  "optimizer": "Adam",
+  "parameters": 3361,
+  "best_epoch": 26,
+  "stop_epoch": 36,
+  "max_epochs": 80,
+  "patience": 10,
+  "engines_per_batch": 8,
+  "training_endpoint_count": 16207,
+  "validation": {
+    "MAE": 26.38116283416748,
+    "RMSE": 33.783964172176276,
+    "NASA": 1727.036438542731
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "model": "gru",
+  "seed": 42,
+  "width": 8,
+  "learning_rate": 0.003,
+  "optimizer": "Adam",
+  "parameters": 585,
+  "best_epoch": 44,
+  "stop_epoch": 54,
+  "max_epochs": 80,
+  "patience": 10,
+  "engines_per_batch": 8,
+  "training_endpoint_count": 16207,
+  "validation": {
+    "MAE": 25.52153148651123,
+    "RMSE": 33.47028222129707,
+    "NASA": 1084.7269343455757
+  }
+}
