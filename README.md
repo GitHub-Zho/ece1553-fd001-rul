@@ -6,7 +6,7 @@ Yuchen Zhou (LSTM), Jay Soni (MLP), and Justine Meriel (GRU). Data, evaluation, 
 
 Given 14 simulated turbofan sensor channels, estimate the remaining operating cycles at the latest observed cycle. The MLP reads the last five observations. GRU and LSTM read every observation from cycle 1 through the prediction endpoint. An additional MLP run compares the effect of sampling training endpoints every fifth cycle rather than every cycle.
 
-**Start with the [experiment review](REVIEW.md), then open the [results tables](docs/fd001-results.md) or [engine-level trajectory](docs/fd001-validation-engine-7.svg).**
+**Start with the [experiment review](REVIEW.md) and its [dataset walkthrough](REVIEW.md#1-dataset-and-how-we-use-it), then open the [results tables](docs/fd001-results.md) or [engine-level trajectory](docs/fd001-validation-engine-7.svg).**
 
 ## Run a prediction
 

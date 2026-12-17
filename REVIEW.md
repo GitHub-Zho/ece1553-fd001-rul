@@ -4,25 +4,51 @@
 
 This benchmark compares the four fixed configurations using the same engine split and seeds. Each run trains for 80 epochs without early stopping, and its checkpoint is selected only by validation RMSE.
 
-## 1. From the raw sensor record to an RUL prediction
+## 1. Dataset and how we use it
 
-Each engine trajectory is a simulated run under FD001's single operating condition and fault mode. Each row supplies one cycle. We use sensor indices **2, 3, 4, 7, 8, 9, 11, 12, 13, 14, 15, 17, 20 and 21**. Fit min–max scaling to the training engines; apply those same bounds to validation and test without clipping. Each model predicts one scalar, the number of cycles remaining at the input endpoint. It does not forecast subsequent sensor readings.
+### 1.1 What NASA provides
 
-| Engine 7, cycle 56 | Observed input | True RUL |
-| --- | --- | ---: |
-| Either MLP training variant | Cycles 52–56 × 14 sensors, flattened chronologically | 203 |
-| GRU and LSTM | Cycles 1–56 × 14 sensors | 203 |
+FD001 is one subset of the [NASA turbofan engine degradation simulation benchmark](https://c3.ndc.nasa.gov/dashlink/resources/139/). It represents one simulated operating condition and one degradation mode, high-pressure compressor degradation. These are **simulated engine histories**, not measured fleet maintenance records. A cycle is the engine's integer operating-time index; RUL is measured in these cycles, not in hours.
 
-The engine fails at cycle 259. Its actual RUL at 56 is 259 − 56, or 203. If this were a training endpoint, the loss would use min(203, 125) = 125. Validation uses 203. The model's linear output is not clipped at 125.
+A sensor row has 26 whitespace-separated values: **engine ID, cycle number, three operating settings, and 21 sensor readings**. The engine ID and cycle number are used to group and order observations and to locate the prediction endpoint. Neither they nor the operating settings enter the feature vector. Engine IDs start at 1 separately in the development and test files: development engine 1 and test engine 1 are different simulated engines.
 
-| Split | Engines | Scored/training endpoints | Full history length in cycles: min / median / max |
-| --- | ---: | ---: | ---: |
-| Dense training (MLP, GRU, LSTM) | 80 | 16,207 | 5 / 106 / 362 |
-| Stride-5 MLP training | 80 | 3,273 | Five observed rows enter each MLP sample |
-| Validation | 20 | 20, one saved cutoff per engine | 30 / 95 / 185 |
-| NASA official test | 100 | 100, last reported cycle per engine | 31 / 133.5 / 303 |
+| Included file | Verified contents | How this experiment uses it |
+| --- | --- | --- |
+| [`train_FD001.txt`](raw/train_FD001.txt) | 20,631 rows from 100 complete run-to-failure engines | Split by engine into 80 training and 20 validation engines; derive labels from the known failure cycle |
+| [`test_FD001.txt`](raw/test_FD001.txt) | 13,096 rows from 100 separate engines observed only to a cutoff | Give each model the observations it needs up through the last recorded row, and produce one prediction per engine |
+| [`RUL_FD001.txt`](raw/RUL_FD001.txt) | 100 values, in test engine-ID order | Ground truth **after** each test engine's cutoff; used for scoring, never fed to the model |
 
-The split is by **engine**, before any endpoint construction. Training and validation use fixed, disjoint groups of 80 and 20 development engines. Full-history input starts at cycle 1 even for validation engines whose observation endpoint is later. For dense training, endpoints run from cycle 5 through the failure cycle. Stride-5 training instead selects 5, 10, 15, … independently per engine, with no forced extra endpoint at failure. Both MLPs use all five readings in their respective window; stride-5 does not use just one reading from every fifth cycle. All four configurations are evaluated at the same keys, not rounded to multiples of five. See the [endpoint manifest](results_full_history/endpoint_manifest.csv) and [stride training manifest](results_full_history/stride5_training_manifest.csv).
+### 1.2 Split, features, and leakage checks
+
+1. **Split before making samples.** A fixed seed assigns entire development engines to training or validation. This keeps overlapping samples from the same engine on the same side. The training engines contain 16,527 raw rows; the validation engines contain 4,104 raw rows before applying cutoffs. Raw rows are not the same as supervised training examples or scored predictions.
+2. **Keep 14 sensor channels.** The fixed sensor indices are **2, 3, 4, 7, 8, 9, 11, 12, 13, 14, 15, 17, 20 and 21**. In these training rows, six omitted channels are constant and the seventh (sensor 6) varies by only 0.01 in the source scale. This describes the supplied feature set on FD001; it is not a claim that those channels are uninformative on other subsets.
+3. **Scale using training rows only.** For each selected sensor, compute its minimum and maximum using all rows of the 80 training engines. Apply `(x - train_min) / (train_max - train_min)` unchanged to training, validation and test. This puts training values in [0, 1]; unseen values outside the training bounds may fall below 0 or above 1 and are not clipped. The parameters are saved in [protocol.json](results_full_history/protocol.json).
+
+### 1.3 What one input and one label look like
+
+At prediction time, the endpoint is the last cycle the model is allowed to see. All models predict **one number at that endpoint**: the remaining cycles before failure. They do not predict the next sensor row. For example, the [fixed validation manifest](prepared/validation_manifest.csv) sets development engine 7's endpoint to cycle 56. The simulator's complete trajectory ends at cycle 259, so its true RUL at the endpoint is **259 − 56 = 203 cycles**. Everything after cycle 56 is hidden from the model.
+
+| Configuration at cycle 56 | Input actually used | Shape before batching |
+| --- | --- | --- |
+| MLP, both training variants | Cycles 52, 53, 54, 55 and 56, in chronological order | 5 × 14 readings, flattened to 70 |
+| Full-history GRU or LSTM | Every observed cycle from 1 through 56 | 56 × 14 readings |
+
+For a concrete reading, sensor 2 at engine 7's cycle 56 is **642.53**. Its training-only bounds are **641.21–644.53**, so the normalized value is about **0.398**. Both model families receive that same scaled value, but they see different amounts of history. In variable-length batches, zero padding after the last true row is not an observation: training masks it and scoring uses the last true row.
+
+### 1.4 Where labels and sample counts come from
+
+| Split / policy | Engines | Endpoints | Label used |
+| --- | ---: | ---: | --- |
+| Dense training (MLP, GRU, LSTM) | 80 | 16,207, every cycle from 5 through failure per engine | Failure cycle minus endpoint, capped at 125 |
+| Stride-5 MLP training | Same 80 | 3,273, only cycles 5, 10, 15, … per engine | Same capped label at the selected endpoint |
+| Validation | 20 held-out development engines | 20, one fixed cutoff per engine | Failure cycle minus cutoff, **uncapped** |
+| NASA official test | 100 separate engines | 100, one last recorded cycle per engine | NASA's supplied RUL, **uncapped** |
+
+For a complete training engine that fails at cycle 192, the endpoint at 56 has 136 cycles left, so its loss target is 125 (and the loss uses 125/125 after target scaling). At cycle 100 it has 92 cycles left, so the loss target is 92 (92/125 after scaling). The cap affects only the training target; it does not cap evaluation labels or model predictions. A stride-5 MLP would train on the cycle-100 sample but not the cycle-56 sample. **At evaluation, both MLPs predict at the same actual cutoff**, so neither model rounds a validation or test endpoint to a multiple of five.
+
+Validation simulates a partially observed life by hiding the end of a known run. NASA's official test histories are already shortened, so failure is not visible in the test sensor file. For example, test engine 1's last observed cycle is **31**, and row 1 of NASA's label file says it has **112 cycles left**. The label is already remaining life: do not subtract 31 from it.
+
+For the recurrent models, the full observed prefix lengths range from **5–362** cycles in dense training (median 106), **30–185** on validation (median 95), and **31–303** on test (median 133.5). The model does not require a fixed history length. The [endpoint manifest](results_full_history/endpoint_manifest.csv) and [stride-5 manifest](results_full_history/stride5_training_manifest.csv) record exactly which observation endpoints each evaluation or training policy uses.
 
 ## 2. Architectures and training
 
