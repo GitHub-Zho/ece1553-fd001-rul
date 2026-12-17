@@ -1,6 +1,7 @@
 """Plot saved FD001 RUL predictions without refitting or smoothing."""
 import argparse
 import csv
+import json
 from pathlib import Path
 
 import matplotlib
@@ -92,10 +93,36 @@ def draw_test_bands(docs):
         writer.writerows(records)
 
 
+def draw_overview(docs, aggregate):
+    metrics = json.loads(aggregate.read_text())["metrics"]
+    fig, axes = plt.subplots(1, 2, figsize=(9.4, 3.8), sharey=True,
+                             layout="constrained")
+    ymax=4.6
+    for ax, (split, title) in zip(axes, (("val","Validation · 20 engines"),
+                                          ("test","Official test · 100 engines")), strict=True):
+        for j,m,color in zip(range(len(MODELS)),MODELS,COLORS,strict=True):
+            row=metrics[split][m]["RMSE"]
+            mu, sd = float(row["mean"]), float(row["sd"])
+            ax.errorbar(mu,j,xerr=sd,fmt="o",color=color,ms=6,capsize=3,
+                        elinewidth=1.4)
+            ax.text(mu+sd+.65,j,f"{mu:.2f}",va="center",fontsize=8,color=color)
+        ax.set_title(title,loc="left",fontsize=11,fontweight="bold")
+        ax.set(yticks=np.arange(len(MODELS)),yticklabels=LABELS,xlim=(0,43),
+               xticks=[0,10,20,30,40])
+        ax.grid(axis="x",alpha=.22)
+    axes[0].set_ylim(ymax,-.55)
+    fig.suptitle("FD001 benchmark at a glance · lower RMSE is better",fontweight="bold")
+    fig.supxlabel("RMSE in cycles · dots are three-seed means, bars are ± one sample SD")
+    fig.savefig(docs/"fd001-benchmark-overview.svg",metadata={"Date":None})
+    plt.close(fig)
+
+
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--docs",type=Path,default=Path("docs"))
     p.add_argument("--engine",type=int,default=7)
+    p.add_argument("--aggregate",type=Path,default=Path("results_full_history/aggregate.json"))
     x=p.parse_args()
     draw_curves(x.docs,x.engine)
     draw_test_bands(x.docs)
+    draw_overview(x.docs,x.aggregate)

@@ -6,7 +6,7 @@ Yuchen Zhou (LSTM), Jay Soni (MLP), and Justine Meriel (GRU). Data, evaluation, 
 
 Given 14 simulated turbofan sensor channels, estimate the remaining operating cycles at the latest observed cycle. The one-cycle MLP reads the current observation; the five-cycle MLPs read the last five observations. GRU and LSTM read every observation from cycle 1 through the prediction endpoint. An additional MLP run compares the effect of sampling training endpoints every fifth cycle rather than every cycle.
 
-**Start with the [experiment review](REVIEW.md) and its [dataset walkthrough](REVIEW.md#1-data-from-nasa-file-to-model-input), then open the [results tables](docs/fd001-results.md) or [one-engine prediction comparison](REVIEW.md#worked-example-engine-7-failure-at-cycle-259).**
+**Start with the [final experiment report](REVIEW.md) and its [dataset walkthrough](REVIEW.md#1-data-from-nasa-file-to-model-input), then open the [results tables](docs/fd001-results.md) or [one-engine prediction comparison](REVIEW.md#worked-example-engine-7-failure-at-cycle-259).**
 
 ## Run a prediction
 
@@ -44,7 +44,7 @@ done
 python experiment.py --output runs/retrain score
 python render_review.py --results runs/retrain --out runs/retrain/docs
 python visualize_trajectory.py --results runs/retrain --out runs/retrain/docs
-python plot_rul_comparison.py --docs runs/retrain/docs
+python plot_rul_comparison.py --docs runs/retrain/docs --aggregate runs/retrain/aggregate.json
 ```
 
 `score` reloads the 15 final checkpoints, verifies validation scores and evaluates the official test data. Do not use test scores to revise the configuration.
