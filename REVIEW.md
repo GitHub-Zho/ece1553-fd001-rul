@@ -4,6 +4,15 @@
 
 This benchmark compares the four fixed configurations using the same engine split and seeds. Each run trains for 80 epochs without early stopping, and its checkpoint is selected only by validation RMSE.
 
+**Questions this review answers**
+
+| Question | Evidence to inspect |
+| --- | --- |
+| What was observed, and where did the RUL labels come from? | Raw-file inventory and worked training, validation and test examples in §1 |
+| How is a 5-cycle MLP different from a full-history GRU/LSTM? | Exact input shapes, model sizes and training steps in §2 |
+| Did all seeds train through epoch 80, and which weights were scored? | Checkpoint table and per-epoch curves in §3 |
+| Does a larger LSTM have to beat GRU, and what about errors near failure? | Paired comparison, seed differences and error diagnostics in §4 |
+
 ## 1. Dataset and how we use it
 
 ### 1.1 What NASA provides
@@ -62,6 +71,34 @@ Training uses Adam, gradient norm clipping at 5, and MSE on min(RUL, 125)/125. P
 
 Widths and learning rate are fixed for this comparison: hidden widths of 32 in both MLP layers, recurrent width 16 for GRU and LSTM, and Adam learning rate 0.008 throughout. These settings were chosen in prior validation runs and were not retuned for the 80-epoch protocol. Run each configuration on seeds 42, 43 and 44. None of the official test scores determined a checkpoint or hyperparameter; the benchmark was used in earlier experiments and is not a newly collected blind test.
 
+### Training steps and exact architecture sizes
+
+The MLP maps **70 → 32 → 32 → 1** with ReLU after the first two layers. Its parameter count is (70 × 32 + 32) + (32 × 32 + 32) + (32 + 1) = **3,361**. GRU and LSTM both map 14 sensor inputs to a 16-dimensional hidden state and use a 16 → 1 readout. In this PyTorch implementation, with two bias vectors per gate, the recurrent parameter counts including the readout are:
+
+| Recurrent model | State carried at each cycle | Parameter calculation |
+| --- | --- | --- |
+| GRU | Hidden state; reset and update gates and a candidate-state transform | 3 × 16 × (14 + 16 + 2) + 17 = **1,553** |
+| LSTM | Hidden and cell states; input, forget and output gates and a candidate-cell transform | 4 × 16 × (14 + 16 + 2) + 17 = **2,065** |
+
+For one epoch, the training loop does the following:
+
+1. Shuffle the **80 training engines**, retaining the order of cycles within each engine. Process ten batches of eight engines.
+2. Construct the output at each eligible cycle, ignoring padded positions. The stride-5 MLP also ignores positions not divisible by five. For an endpoint with true remaining life `y`, the normalized training target is `min(y, 125) / 125`.
+3. Average the squared errors over eligible endpoints in the batch, backpropagate through the model, clip gradient norm to 5, and apply one Adam update. The log collects the batch errors into one endpoint-weighted training MSE in cycles².
+4. Turn off training updates and evaluate one uncapped prediction per held-out engine. Save weights if its validation RMSE is the lowest so far. Complete the remaining epochs regardless of whether validation improves.
+5. Once all 80 epochs and all 12 final runs are complete, reload the chosen checkpoints and evaluate the same 100 official test endpoints for every run.
+
+This gives **800 optimizer updates per run**, including both MLP policies, but the two MLPs see different numbers of supervised endpoints per update. The fixed width is matched between GRU and LSTM, **not the parameter count**. Neither the MLP-to-recurrent comparison nor this width-matched comparison is a parameter-budget-matched ablation.
+
+### Measurement and uncertainty
+
+Let the signed error be `predicted RUL − actual RUL`; a positive value means the model expects the engine to last too long.
+
+- **RMSE** is the square root of the mean squared error in cycles; it emphasizes large misses and is the checkpoint criterion. **MAE** averages absolute errors in cycles.
+- The **NASA score** sums an exponential penalty over engines: `exp(-error/13) − 1` for negative errors and `exp(error/10) − 1` otherwise. This penalizes an equal-sized overestimate more heavily than an underestimate. The score depends on the number of engines, so do not compare the validation and test sums directly.
+- Scores are calculated **per seed** and then averaged. The displayed ± is the sample SD of those three seed scores, not the error of a three-model ensemble or a confidence interval.
+- The paired bootstrap reuses the same sampled engine indices for every model and seed. In each of 5,000 resamples it recomputes each seed's RMSE, averages across seeds, and takes the model difference. The percentile interval is conditional on these fitted checkpoints; it does not average over alternate training sets, seeds, or validation splits.
+
 ### Fixed configurations and final scores
 
 RMSE is measured in cycles. Each result is mean ± sample SD over the three final seeds.
@@ -92,6 +129,19 @@ The best epoch varies across seeds. The GRU selected epochs 57, 71 and 58; the L
 - [Official test predictions vs. actual RUL](docs/fd001-test-predictions.svg) ([aligned CSV](docs/fd001-test-predictions.csv)): one row per test engine, with every seed's prediction, each model's mean, and actual remaining life supplied by NASA.
 
 
+### What the training curves actually show
+
+| Model | Best epochs in seed order 42 / 43 / 44 | Epoch reached in every run | Official test RMSE by seed (cycles) |
+| --- | --- | ---: | --- |
+| MLP dense | 19 / 77 / 66 | 80 | 27.70 / 24.86 / 23.14 |
+| MLP stride-5 | 48 / 26 / 65 | 80 | 26.66 / 26.45 / 23.60 |
+| GRU | 57 / 71 / 58 | 80 | 12.89 / 13.54 / 12.68 |
+| LSTM | 30 / 78 / 49 | 80 | 20.78 / 12.43 / 25.15 |
+
+The training trajectories do not support a single explanation for LSTM. In LSTM seed 42, logged capped training MSE fell from **354.46** at the best validation epoch to **308.77 cycles²** at epoch 80, but uncapped validation RMSE rose from **33.93** to **34.75 cycles**. Seed 43 reached a much lower training MSE (**77.46 cycles²** at its best validation epoch 78) and beat GRU on test for that seed. Seed 44's validation RMSE rose to **43.83** by epoch 80, from **34.40** at its selected checkpoint. This is evidence of different training trajectories and imperfect alignment between training fit and held-out error, not proof that any single optimizer setting, gate, or dataset size caused the difference.
+
+### One engine, multiple observed endpoints
+
 Selected rows from the trajectory (three-seed mean predictions, in cycles):
 
 | Cycle | Actual RUL | MLP dense | MLP stride-5 | GRU | LSTM |
@@ -107,6 +157,36 @@ Selected rows from the trajectory (three-seed mean predictions, in cycles):
 
 ![Engine 7 true and predicted RUL over the recorded life](docs/fd001-validation-engine-7.svg)
 
-## 4. What the comparison does and does not establish
+## 4. Answers to the main experimental questions
 
-The stride comparison holds the MLP architecture, input dimensions, optimizer settings, evaluation endpoints and seeds fixed, but reducing the number of training endpoints also changes the data the model sees. The MLP-to-recurrent contrast changes both architecture and history, so it does not isolate the causal benefit of longer history. The GRU-to-LSTM contrast keeps the observed history, hidden width and optimizer settings fixed, but tests only the architectures, widths and learning rates evaluated here. More parameters do not guarantee equal or better validation or test error. Training dynamics, finite data, initialization and the chosen checkpoint can all affect ranking. An interval spanning zero is inconclusive, not evidence of exact equivalence. Engine-bootstrap uncertainty is distinct from the variation across three training seeds.
+### Does a more complex LSTM have to match or beat GRU?
+
+No such guarantee applies to the reported comparison. A larger model can have more trainable parameters without containing this GRU as an exact special case. Even **if** model families were nested and an optimizer reached the global minimum, that would bound the optimum of the **same training objective**, not a single Adam run or its validation/test RMSE. Here, both recurrent models see the same full history, use the same hidden width, learning rate and 80-epoch budget, and are selected on the same validation engines. GRU's lower average test RMSE is supported by the paired interval for these runs, but **LSTM was better at seed 43 (12.43 vs. 13.54)**. The evidence supports benchmarking and checkpoint selection, not a universal claim about which architecture is stronger.
+
+### Does selecting every fifth MLP training endpoint change accuracy?
+
+It uses **3,273 instead of 16,207** training endpoints (79.8% fewer), without changing either the shape of an input or where test predictions are made. In this experiment, the test RMSE difference was **+0.34 cycles**, with a paired interval from **−0.07 to +0.71**. The interval crosses zero, so the result does not clearly distinguish the two policies; it does not establish equivalence or guarantee the same result on other datasets. Fewer eligible targets also do not establish faster wall-clock training because the implementation still computes every candidate output and masks the unused loss terms.
+
+### Where are the errors most important?
+
+This descriptive check uses the same 100 official test engines, split by their **true** RUL. It is calculated from the [frozen predictions](docs/fd001-test-predictions.csv) after training. Each entry is **mean seed RMSE / mean signed error**, both in cycles. A positive signed error is late-biased; group averages can hide individual overestimates.
+
+| Actual RUL (cycles) | Engines | MLP dense | MLP stride-5 | GRU | LSTM |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0–30 | 25 | 26.72 / +18.03 | 26.61 / +16.45 | 3.62 / −1.01 | 17.34 / +9.48 |
+| 31–125 | 64 | 26.10 / +17.85 | 26.70 / +18.43 | 13.78 / +2.79 | 19.47 / +9.71 |
+| Above 125 | 11 | 13.89 / −11.36 | 13.09 / −10.68 | 20.22 / −18.26 | 19.62 / −18.17 |
+
+The near-failure band shows why signed errors matter for maintenance. The long-RUL band also illustrates a limitation of capped targets: all four models underestimated on average, although the output itself is not clipped to 125. The trajectory chart is illustrative, not an operational decision rule; the model readout is unconstrained and can also produce slightly negative predictions. These group summaries are exploratory, not separate held-out evaluations.
+
+### Limits and the next controlled experiment
+
+- **Data coverage:** FD001 covers one simulator operating condition and one degradation mode. There are 80 distinct training engines, not 16,207 independent ones. The validation set has only 20 cutoffs and is reused across epochs.
+- **Different endpoint distributions:** Validation has **six of 20** true RUL values above 125 and **none at 30 or below**; official test has **11 of 100** above 125 and **25 at 30 or below**. A lower test than validation RMSE is not evidence by itself of stronger generalization.
+- **Scope of the controls:** The MLP-to-recurrent contrast changes both architecture and input history. A cleaner follow-up would train one model family on short and full histories at matched endpoints with the same selection protocol. To investigate the GRU/LSTM gap, compare parameter-matched variants with equal validation-only tuning budgets and additional seeds, then reserve a new held-out setting if making a broader claim.
+
+## 5. Reproduce the evidence
+
+- Run the setup and prediction examples in [README.md](README.md). `python -m unittest -v test_experiment` checks the 80-epoch rule, chronology, 5-cycle MLP input, causal recurrence with padding, label construction and paired comparisons.
+- `python render_review.py` regenerates the main score tables and charts from the saved prediction and training logs. `python visualize_trajectory.py` reloads the selected checkpoints to regenerate the worked engine trajectory.
+- The [protocol metadata](results_full_history/protocol.json) records the input sensor bounds, data file hashes and training settings; each run's directory stores the full epoch log, selected checkpoint, and one aligned validation/test prediction per engine.
