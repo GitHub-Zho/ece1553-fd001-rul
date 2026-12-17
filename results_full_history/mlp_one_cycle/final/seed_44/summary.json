@@ -1,0 +1,18 @@
+{
+  "model": "mlp_one_cycle",
+  "seed": 44,
+  "width": 32,
+  "learning_rate": 0.008,
+  "optimizer": "Adam",
+  "parameters": 1569,
+  "best_epoch": 63,
+  "epochs_completed": 80,
+  "engines_per_batch": 8,
+  "training_endpoint_count": 16207,
+  "training_stride": 1,
+  "validation": {
+    "MAE": 28.333453750610353,
+    "RMSE": 36.05007658156973,
+    "NASA": 1757.3360621524466
+  }
+}

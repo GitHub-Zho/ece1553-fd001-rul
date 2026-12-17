@@ -41,6 +41,20 @@ class InputProtocolTests(unittest.TestCase):
             x[:, 7:] -= 200
             self.assertAlmostEqual(net(x)[0, 6].item(), exact, places=6)
 
+    def test_one_cycle_mlp_uses_only_current_row_and_same_endpoints(self):
+        torch.manual_seed(44)
+        net = Predictor("mlp_one_cycle", 32)
+        x = torch.randn(1, 12, 14)
+        with torch.no_grad():
+            expected = net.net(x[:, 6]).item()
+            self.assertAlmostEqual(net(x)[0, 6].item(), expected, places=6)
+            x[:, :6] += 200
+            x[:, 7:] -= 200
+            self.assertAlmostEqual(net(x)[0, 6].item(), expected, places=6)
+        batch, _, mask = training_batch([(1, x[0])])
+        self.assertEqual(net(batch).shape, mask.shape)
+        self.assertEqual(mask.nonzero()[:, 1].add(1).tolist(), list(range(5, 13)))
+
     def test_training_mask_and_targets(self):
         _, y, eligible = training_batch([(1, torch.zeros(140, 14)), (2, torch.zeros(6, 14))])
         self.assertEqual(eligible[0].sum().item(), 136)

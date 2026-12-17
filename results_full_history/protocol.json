@@ -86,6 +86,12 @@
       "width": 16,
       "optimizer": "Adam",
       "learning_rate": 0.008
+    },
+    "mlp_one_cycle": {
+      "model": "mlp_one_cycle",
+      "width": 32,
+      "optimizer": "Adam",
+      "learning_rate": 0.008
     }
   },
   "engine_batch_size": 8,

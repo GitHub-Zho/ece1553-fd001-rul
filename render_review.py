@@ -7,7 +7,9 @@ import statistics
 
 import numpy as np
 
-NAMES = ("mlp", "mlp_stride5", "gru", "lstm")
+NAMES = ("mlp_one_cycle", "mlp", "mlp_stride5", "gru", "lstm")
+LABELS = {"mlp_one_cycle": "MLP (1 cycle)", "mlp": "MLP (5 cycles)",
+          "mlp_stride5": "MLP (5 cycles, stride 5)", "gru": "GRU", "lstm": "LSTM"}
 SEEDS = (42, 43, 44)
 
 
@@ -90,7 +92,7 @@ def generate(root, results, out):
                     raise ValueError(f"Endpoint or label mismatch: {split} {model} {seed}")
                 pred = np.array([index[key][1] for key in ordered])
                 pred_samples.append(pred)
-                lines.append(f"| {model.upper()} | {seed} | " +
+                lines.append(f"| {LABELS[model]} | {seed} | " +
                              " | ".join(f"{x:.2f}" for x in score(actual, pred)) + " |")
                 histories[(model, seed)] = csv_rows(folder / "history.csv")
                 if [int(row["epoch"]) for row in histories[(model, seed)]] != list(range(1, 81)):
@@ -103,7 +105,7 @@ def generate(root, results, out):
                   "| --- | ---: | ---: | ---: |"]
         for model, pred in zip(NAMES, model_preds, strict=True):
             metrics = score(actual, pred)
-            lines.append(f"| {model.upper()} | " +
+            lines.append(f"| {LABELS[model]} | " +
                          " | ".join(f"{np.mean(x):.2f} ± {np.std(x, ddof=1):.2f}"
                                     for x in metrics) + " |")
         draws = np.random.default_rng(1553).integers(len(ordered), size=(5000, len(ordered)))
@@ -112,9 +114,9 @@ def generate(root, results, out):
         point = np.sqrt(err2.mean(axis=-1)).mean(axis=1)
         lines += ["", "| Pair (first minus second) | Δ RMSE | 95% paired bootstrap interval |",
                   "| --- | ---: | ---: |"]
-        for a,b in ((1,0),(2,0),(3,0),(3,2),(2,1),(3,1)):
+        for a,b in ((1,0),(2,0),(3,0),(4,0),(2,1),(3,1),(4,1),(4,3),(3,2),(4,2)):
             lo, hi = np.quantile(rms[a]-rms[b], [.025,.975])
-            lines.append(f"| {NAMES[a].upper()} − {NAMES[b].upper()} | {point[a]-point[b]:+.2f} | [{lo:+.2f}, {hi:+.2f}] |")
+            lines.append(f"| {LABELS[NAMES[a]]} − {LABELS[NAMES[b]]} | {point[a]-point[b]:+.2f} | [{lo:+.2f}, {hi:+.2f}] |")
         lines += [""]
     lines += ["Bootstrap uses 5,000 resamples of whole engines, pairing the engine indices across all models and seeds. It estimates uncertainty conditional on the fitted runs, not seed-to-seed or split-to-split uncertainty.", ""]
     lines += ["## Training and checkpoint selection", "",
@@ -122,7 +124,7 @@ def generate(root, results, out):
               "| --- | ---: | ---: | ---: |"]
     for (model, seed), hist in histories.items():
         best = min(hist,key=lambda x:float(value(x,"val_rmse","validation_rmse","validation_RMSE_cycles")))
-        lines.append(f"| {model.upper()} | {seed} | {best['epoch']} | {hist[-1]['epoch']} |")
+        lines.append(f"| {LABELS[model]} | {seed} | {best['epoch']} | {hist[-1]['epoch']} |")
     out.mkdir(exist_ok=True, parents=True)
     (out / "fd001-results.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     with (out / "fd001-test-predictions.csv").open("w", newline="") as f:
@@ -140,7 +142,7 @@ def generate(root, results, out):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    fig, axes = plt.subplots(2, len(NAMES), figsize=(14, 6.2), constrained_layout=True)
+    fig, axes = plt.subplots(2, len(NAMES), figsize=(16.3, 6.4), constrained_layout=True)
     for col, model in enumerate(NAMES):
         for seed, color in zip(SEEDS, ("#245aad", "#9f4219", "#16746a"), strict=True):
             h = histories[(model, seed)]
@@ -151,7 +153,7 @@ def generate(root, results, out):
             axes[1,col].plot(epochs, val, color=color)
             i = int(np.argmin(val))
             axes[1,col].scatter(epochs[i], val[i], c=color, edgecolors="white", zorder=3)
-        axes[0,col].set_title(model.upper())
+        axes[0,col].set_title(LABELS[model])
         axes[1,col].set_xlabel("Epoch")
         for ax in axes[:,col]:
             ax.grid(alpha=0.22)
@@ -161,18 +163,19 @@ def generate(root, results, out):
     fig.suptitle("FD001 training histories · 80 epochs, no early stopping · dots mark validation-best checkpoints")
     fig.savefig(out / "fd001-training-curves.svg", metadata={"Date": None})
     plt.close(fig)
-    fig, panels = plt.subplots(2, 2, figsize=(8, 7.2), sharex=True, sharey=True,
+    fig, panels = plt.subplots(2, 3, figsize=(11, 7.2), sharex=True, sharey=True,
                                constrained_layout=True)
     bound_low = min(0, float(test_predictions.mean(axis=1).min()))
     bound_high = max(float(test_actual.max()), float(test_predictions.mean(axis=1).max())) + 5
-    for ax, model, preds, color in zip(panels.flat, NAMES, test_predictions,
-                                       ("#a9501c", "#8c3b9d", "#16746a", "#245aad"), strict=True):
+    for ax, model, preds, color in zip(list(panels.flat)[:len(NAMES)], NAMES, test_predictions,
+                                       ("#6c7480", "#a9501c", "#8c3b9d", "#16746a", "#245aad"), strict=True):
         ax.scatter(test_actual, preds.mean(axis=0), c=color, alpha=.72, s=16,
                    linewidths=0)
         ax.plot([bound_low, bound_high], [bound_low, bound_high], "--",
                 color="#424b5e", lw=1)
-        ax.set(xlim=(bound_low, bound_high), ylim=(bound_low, bound_high), title=model.upper())
+        ax.set(xlim=(bound_low, bound_high), ylim=(bound_low, bound_high), title=LABELS[model])
         ax.grid(alpha=.18)
+    panels.flat[-1].axis("off")
     fig.supxlabel("Actual remaining useful life (cycles)")
     fig.supylabel("Mean predicted remaining useful life (cycles)")
     fig.suptitle("FD001 official test · each point is one engine")

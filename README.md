@@ -4,9 +4,9 @@
 
 Yuchen Zhou (LSTM), Jay Soni (MLP), and Justine Meriel (GRU). Data, evaluation, and reporting are shared across the comparison.
 
-Given 14 simulated turbofan sensor channels, estimate the remaining operating cycles at the latest observed cycle. The MLP reads the last five observations. GRU and LSTM read every observation from cycle 1 through the prediction endpoint. An additional MLP run compares the effect of sampling training endpoints every fifth cycle rather than every cycle.
+Given 14 simulated turbofan sensor channels, estimate the remaining operating cycles at the latest observed cycle. The one-cycle MLP reads the current observation; the five-cycle MLPs read the last five observations. GRU and LSTM read every observation from cycle 1 through the prediction endpoint. An additional MLP run compares the effect of sampling training endpoints every fifth cycle rather than every cycle.
 
-**Start with the [experiment review](REVIEW.md) and its [dataset walkthrough](REVIEW.md#1-dataset-and-how-we-use-it), then open the [results tables](docs/fd001-results.md) or [engine-level trajectory](docs/fd001-validation-engine-7.svg).**
+**Start with the [experiment review](REVIEW.md) and its [dataset walkthrough](REVIEW.md#1-data-from-nasa-file-to-model-input), then open the [results tables](docs/fd001-results.md) or [engine-level trajectory](docs/fd001-validation-engine-7.svg).**
 
 ## Run a prediction
 
@@ -15,27 +15,29 @@ Install [the requirements](requirements.txt) in a fresh Python environment. The 
 ```sh
 python -m pip install -r requirements.txt
 python -m unittest -v test_experiment
+python experiment.py demo mlp_one_cycle
 python experiment.py demo mlp
 python experiment.py demo mlp_stride5
 python experiment.py demo gru
 python experiment.py demo lstm
 ```
 
-The example is held-out development engine 7 at cycle 56. Actual RUL is 203 cycles. Pass `--seed 43`, `--engine 7` or `--cycle 55` after the model to change the example. Both MLPs can predict at any observed endpoint from cycle 5 onward, even though one sees only multiples of five during training.
+The example is held-out development engine 7 at cycle 56. Actual RUL is 203 cycles. Pass `--seed 43`, `--engine 7` or `--cycle 55` after the model to change the example. All MLPs can predict at any observed endpoint from cycle 5 onward, even though one sees only multiples of five during training.
 
 ## Evaluate and explore
 
 ```sh
 python render_review.py
 python visualize_trajectory.py
+python visualize_dataset.py
 ```
 
-These commands read the frozen files; they do not retrain. The overview includes [per-seed scores and bootstrap intervals](docs/fd001-results.md), [training curves](docs/fd001-training-curves.svg), [official-test predictions vs. true RUL](docs/fd001-test-predictions.svg), and [a worked-engine CSV](docs/fd001-validation-engine-7.csv) showing actual RUL, all seed predictions, three-seed means, and sample standard deviations. The [test prediction table](docs/fd001-test-predictions.csv) has one row per official test engine.
+These commands read the frozen files; they do not retrain. See the [real sensor inputs](docs/fd001-data-inputs.svg) and [engine split](docs/fd001-data-split.svg). The overview includes [per-seed scores and bootstrap intervals](docs/fd001-results.md), [training curves](docs/fd001-training-curves.svg), [official-test predictions vs. true RUL](docs/fd001-test-predictions.svg), and [a worked-engine CSV](docs/fd001-validation-engine-7.csv) showing actual RUL, all seed predictions, three-seed means, and sample standard deviations. The [test prediction table](docs/fd001-test-predictions.csv) has one row per official test engine.
 
 Training runs exactly **80 epochs with no early stopping**. Each seed's benchmark checkpoint is the one with the lowest validation RMSE among those 80 epochs, not automatically the last epoch. To retrain, use a new output directory; the bundled checkpoints are the benchmark record.
 
 ```sh
-for model in mlp mlp_stride5 gru lstm; do
+for model in mlp_one_cycle mlp mlp_stride5 gru lstm; do
   python experiment.py --output runs/retrain train "$model"
 done
 python experiment.py --output runs/retrain score
@@ -43,7 +45,7 @@ python render_review.py --results runs/retrain --out runs/retrain/docs
 python visualize_trajectory.py --results runs/retrain --out runs/retrain/docs
 ```
 
-`score` reloads the 12 final checkpoints, verifies validation scores and evaluates the official test data. Do not use test scores to revise the configuration.
+`score` reloads the 15 final checkpoints, verifies validation scores and evaluates the official test data. Do not use test scores to revise the configuration.
 
 - [experiment.py](experiment.py): preprocessing, training, checkpoint selection, prediction and scoring.
 - [results_full_history/](results_full_history/): run metadata, 80-epoch training histories, final checkpoints and engine-level predictions.

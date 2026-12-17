@@ -15,12 +15,12 @@ from metrics import scores
 
 ROOT = Path(__file__).resolve().parent
 OUTPUT = ROOT / "results_full_history"
-MODELS = ("mlp", "mlp_stride5", "gru", "lstm")
+MODELS = ("mlp", "mlp_stride5", "gru", "lstm", "mlp_one_cycle")
 MIN_CYCLE = 5
 ENGINES_PER_BATCH = 8
 TRAINING_EPOCHS = 80
 THREADS = 1
-FIXED_WIDTHS = {"mlp": 32, "mlp_stride5": 32, "gru": 16, "lstm": 16}
+FIXED_WIDTHS = {"mlp": 32, "mlp_stride5": 32, "mlp_one_cycle": 32, "gru": 16, "lstm": 16}
 LEARNING_RATE = .008
 VALIDATION_MANIFEST = ROOT / "prepared" / "validation_manifest.csv"
 
@@ -82,7 +82,7 @@ class Predictor(nn.Module):
         super().__init__()
         self.kind = kind
         if kind.startswith("mlp"):
-            self.net = nn.Sequential(nn.Linear(MIN_CYCLE * len(SENSORS), width),
+            self.net = nn.Sequential(nn.Linear((1 if kind == "mlp_one_cycle" else MIN_CYCLE) * len(SENSORS), width),
                                      nn.ReLU(), nn.Linear(width, width), nn.ReLU(),
                                      nn.Linear(width, 1))
         else:
@@ -91,6 +91,8 @@ class Predictor(nn.Module):
             self.head = nn.Linear(width, 1)
 
     def forward(self, x):
+        if self.kind == "mlp_one_cycle":
+            return self.net(x).squeeze(-1)
         if self.kind.startswith("mlp"):
             # Append four artificial outputs at the start for index alignment.
             # They are masked out of training and never read at evaluation.
@@ -243,7 +245,7 @@ def evaluate_all(output):
         for seed in FINAL_SEEDS:
             dest = root / "final" / f"seed_{seed}"
             if not (dest / "best.pt").is_file():
-                raise FileNotFoundError(f"Complete all 12 final checkpoints before test: {dest}")
+                raise FileNotFoundError(f"Complete all {len(MODELS) * len(FINAL_SEEDS)} final checkpoints before test: {dest}")
             records[model, seed] = validate_checkpoint(dest, settings, seed)
     train, val, lo, hi = development()
     raw = raw_engines("test")
@@ -301,7 +303,8 @@ def evaluate_all(output):
         y = np.array([r[2] for r in items])
         comparisons[split] = {
             f"{a}_minus_{b}": bootstrap(y, np.array(pred[split][a]), np.array(pred[split][b]))
-            for a, b in (("gru","mlp"), ("lstm","mlp"), ("lstm","gru"), ("mlp_stride5","mlp"))
+            for a, b in (("gru", "mlp"), ("lstm", "mlp"), ("lstm", "gru"), ("mlp_stride5", "mlp"),
+                         *((m, "mlp_one_cycle") for m in MODELS if m != "mlp_one_cycle"))
         }
     write_json(output / "aggregate.json", dict(metrics=aggregates, paired_bootstrap_RMSE=comparisons))
     print(json.dumps(aggregates, indent=2))
@@ -318,7 +321,7 @@ def demo(output, model, seed, engine, cycle):
     net = Predictor(model, settings["width"])
     net.load_state_dict(torch.load(root / "final" / f"seed_{seed}" / "best.pt", map_location="cpu", weights_only=True))
     p = predict(net, eval_batch([(engine, x)]))[0]
-    first = cycle - MIN_CYCLE + 1 if model.startswith("mlp") else 1
+    first = cycle if model == "mlp_one_cycle" else (cycle - MIN_CYCLE + 1 if model.startswith("mlp") else 1)
     print(f"{model} seed={seed} engine={engine} observed input cycles={first}–{cycle}; predicted RUL={p:.2f}; actual RUL={len(row)-cycle}")
 
 

@@ -13,7 +13,7 @@ import torch
 from experiment import (CAP, FINAL_SEEDS, MIN_CYCLE, MODELS, OUTPUT,
                         Predictor, development, raw_engines)
 
-LABELS = {"mlp": "MLP (dense training)", "mlp_stride5": "MLP (stride-5 training)",
+LABELS = {"mlp_one_cycle": "MLP (1 cycle)", "mlp": "MLP (5 cycles)", "mlp_stride5": "MLP (5 cycles, stride 5)",
           "gru": "GRU (full history)", "lstm": "LSTM (full history)"}
 
 
@@ -36,7 +36,7 @@ def run(engine, results, out):
         width = json.loads((folder / "frozen.json").read_text())["width"]
         ys = []
         for seed in FINAL_SEEDS:
-            model_kind = "mlp" if model == "mlp_stride5" else model
+            model_kind = model
             net = Predictor(model_kind, width).eval()
             net.load_state_dict(torch.load(folder / "final" / f"seed_{seed}" / "best.pt",
                                            map_location="cpu", weights_only=True))
@@ -62,7 +62,7 @@ def run(engine, results, out):
     fig, (ax, err) = plt.subplots(2, 1, sharex=True, figsize=(9.8, 6.7),
                                   height_ratios=(2, 1), constrained_layout=True)
     ax.plot(cycles, truth, c="#1e2433", linestyle="--", linewidth=2, label="True uncapped RUL")
-    colors = {"mlp": "#a9501c", "mlp_stride5": "#8c3b9d", "gru": "#16746a", "lstm": "#245aad"}
+    colors = {"mlp_one_cycle": "#6c7480", "mlp": "#a9501c", "mlp_stride5": "#8c3b9d", "gru": "#16746a", "lstm": "#245aad"}
     for model, pred in predictions.items():
         mean = pred.mean(axis=0)
         ax.plot(cycles, mean, c=colors[model], lw=1.8, label=LABELS[model])
