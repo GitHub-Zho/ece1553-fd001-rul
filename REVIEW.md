@@ -78,9 +78,28 @@ All RMSE entries are **mean ± sample SD across three seeds**, in cycles. Lower 
 
 ![Training loss and validation RMSE over all 80 epochs, dots at selected checkpoints](docs/fd001-training-curves.svg)
 
-![Actual RUL, predictions and signed errors on the same held-out engine](docs/fd001-validation-engine-7.svg)
+### Worked example: engine 7, failure at cycle 259
 
-The trajectory shows the **mean prediction** across the three seeds at each illustrated cycle. Only cycle 56 contributes to the validation benchmark; other points are a retrospective illustration. [Per-cycle predictions for all seeds](docs/fd001-validation-engine-7.csv) · [Test scatter plots](docs/fd001-test-predictions.svg) · [100-engine prediction table](docs/fd001-test-predictions.csv).
+At each row the models predict **remaining cycles at the same observation endpoint**. Ground truth is **259 − observed cycle**. Entries are the mean of the three frozen seed predictions, not RMSE.
+
+| Observed cycle | Ground truth | 1-cycle MLP | 5-cycle input | 5-cycle MLP | 5-cycle MLP, stride-5 training | GRU | LSTM |
+| ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
+| 1* | 258 | 129.2 | — | — | — | — | — |
+| 5 | 254 | 126.0 | 1–5 | 129.8 | 127.5 | 127.9 | 124.9 |
+| 10 | 249 | 122.7 | 6–10 | 125.1 | 124.3 | 128.0 | 122.6 |
+| 15 | 244 | 123.4 | 11–15 | 129.6 | 128.1 | 127.5 | 123.4 |
+| 20 | 239 | 124.9 | 16–20 | 126.0 | 125.8 | 126.4 | 121.1 |
+| 25 | 234 | 124.2 | 21–25 | 127.0 | 126.6 | 125.6 | 121.8 |
+| 56† | 203 | 127.3 | 52–56 | 128.8 | 127.4 | 124.4 | 120.1 |
+| 250 | 9 | 16.0 | 246–250 | 15.1 | 17.2 | 7.8 | 11.0 |
+
+GRU and LSTM use cycle 1 through the listed endpoint (e.g., 1–10 at cycle 10). Five-cycle slices include both ends: 1–5, 6–10, 11–15. Both five-cycle models use the same input rows; stride-5 changes training, not the inference schedule.
+
+* Cycle 1 is shown as a one-cycle-MLP diagnostic **outside the shared training/evaluation endpoint range** (which begins at 5); dashes mean not reported under this protocol. † Cycle 56 is the **only** row used for this engine’s validation score. The other rows are a retrospective illustration.
+
+![Engine 7: signed-error dots at selected checkpoints; zero is ground truth](docs/fd001-validation-engine-7.svg)
+
+The dot chart centers every row on its ground truth: left of zero means underestimation, right means overestimation. [Every cycle 1–259, all seed predictions, means and signed errors](docs/fd001-validation-engine-7.csv) · [Official test scatter plots](docs/fd001-test-predictions.svg) · [100-engine test table](docs/fd001-test-predictions.csv).
 
 ## 4. What the results do and do not show
 
