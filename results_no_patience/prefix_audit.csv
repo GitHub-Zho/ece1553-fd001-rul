@@ -1,0 +1,13 @@
+model,seed,original_epochs_matched,original_best_epoch,no_patience_best_epoch,no_patience_stop_epoch
+mlp,42,29,19,19,80
+mlp,43,36,26,77,80
+mlp,44,25,15,66,80
+mlp_stride5,42,29,19,48,80
+mlp_stride5,43,36,26,26,80
+mlp_stride5,44,23,13,65,80
+gru,42,67,57,57,80
+gru,43,22,12,71,80
+gru,44,68,58,58,80
+lstm,42,28,18,30,80
+lstm,43,76,66,78,80
+lstm,44,25,15,49,80

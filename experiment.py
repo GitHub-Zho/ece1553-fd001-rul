@@ -122,7 +122,8 @@ def predict(net, batch):
     return (net(x)[torch.arange(len(end)), end] * CAP).numpy()
 
 
-def fit(kind, width, lr, seed, train, val, dest, epochs=MAX_EPOCHS):
+def fit(kind, width, lr, seed, train, val, dest, epochs=MAX_EPOCHS, *,
+        patience=PATIENCE, save_last=False):
     random.seed(seed)
     np_rng = np.random.default_rng(seed)
     torch.manual_seed(seed)
@@ -153,15 +154,17 @@ def fit(kind, width, lr, seed, train, val, dest, epochs=MAX_EPOCHS):
             best, best_epoch = rmse, epoch
             state = {k: v.detach().clone() for k, v in net.state_dict().items()}
             best_predictions = vp
-        if epoch - best_epoch >= PATIENCE:
+        if patience is not None and epoch - best_epoch >= patience:
             break
     dest.mkdir(parents=True, exist_ok=True)
     torch.save(state, dest / "best.pt")
+    if save_last:
+        torch.save(net.state_dict(), dest / "last.pt")
     write_csv(dest / "history.csv", ("epoch", "train_capped_MSE_cycles_squared", "validation_RMSE_cycles"), history)
     save_predictions(dest / "val_predictions.csv", val, best_predictions)
     summary = dict(model=kind, seed=seed, width=width, learning_rate=lr,
                    optimizer="Adam", parameters=sum(p.numel() for p in net.parameters()),
-                   best_epoch=best_epoch, stop_epoch=epoch, max_epochs=epochs, patience=PATIENCE,
+                   best_epoch=best_epoch, stop_epoch=epoch, max_epochs=epochs, patience=patience,
                    engines_per_batch=ENGINES_PER_BATCH, training_endpoint_count=n, training_stride=stride,
                    validation=scores(vy, best_predictions))
     write_json(dest / "summary.json", summary)

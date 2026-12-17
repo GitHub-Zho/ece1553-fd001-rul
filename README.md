@@ -48,3 +48,14 @@ python visualize_trajectory.py --results runs/retrain --out runs/retrain/docs
 - [experiment.py](experiment.py): preprocessing, training, checkpoint selection, prediction and scoring.
 - [results_full_history/](results_full_history/): run metadata, tuning logs, final checkpoint files and raw predictions.
 - [raw/](raw/): NASA FD001 simulator data and [original dataset notes](raw/readme.txt). Citation: Saxena, Goebel, Simon and Eklund, *Damage Propagation Modeling for Aircraft Engine Run-to-Failure Simulation*, PHM 2008. [Dataset archive](https://zenodo.org/records/15346912).
+
+## Early-stopping sensitivity
+
+The [80-epoch ablation](docs/fd001-patience-ablation.md) keeps the data, architectures, frozen hyperparameters and seeds unchanged and disables the patience rule. It compares the original best checkpoint, the best validation checkpoint from all 80 epochs, and the final epoch. The main benchmark above remains unchanged.
+
+```sh
+python patience_ablation.py --help          # inspect the CLI
+python render_patience_ablation.py          # regenerates the ablation evidence from saved files
+```
+
+For a fresh rerun use `python patience_ablation.py --output runs/no-patience train lstm 42`; repeat for the four model names and three seeds, then run the same command with `score` instead of `train lstm 42`.

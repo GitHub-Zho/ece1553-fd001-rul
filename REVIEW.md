@@ -108,3 +108,7 @@ Selected rows from the trajectory (three-seed mean predictions, in cycles):
 ## 4. What the comparison does and does not establish
 
 The stride comparison holds the MLP architecture, input dimensions, optimization grid, evaluation endpoints and seeds fixed, but reducing the number of training endpoints also changes the data the model sees. The MLP-to-recurrent contrast changes both architecture and history, so it does not isolate the causal benefit of longer history. The GRU-to-LSTM contrast keeps the observed history and search grid fixed, but tests only the architectures, widths and learning rates evaluated here. More parameters do not guarantee equal or better validation or test error. Training dynamics, finite data, initialization and the chosen checkpoint can all affect ranking. An interval spanning zero is inconclusive, not evidence of exact equivalence. Engine-bootstrap uncertainty is distinct from the variation across three training seeds.
+
+## 5. Could the patience rule hold back a model?
+
+The [matched 80-epoch ablation](docs/fd001-patience-ablation.md) tests this directly without changing the inputs or selecting new hyperparameters. It reports both the best validation checkpoint within the longer run and epoch 80 itself, and keeps this sensitivity analysis separate from the main benchmark.
