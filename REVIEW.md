@@ -1,82 +1,137 @@
-# FD001: predicting turbofan remaining useful life
+# Turbofan remaining useful life on NASA FD001
 
-**University of Toronto · ECE1553H · Fall 2026 · Group 14**  
-Yuchen Zhou (LSTM) · Jay Soni (MLP) · Justine Meriel (GRU)
+**University of Toronto · ECE1553H Applied Deep Learning · Fall 2026 · Group 14**  
+Yuchen Zhou · Jay Soni · Justine Meriel
 
-We estimate the number of operating cycles remaining at the current observation. The headline experiment extends Jay's seven-window MLP sweep by retraining GRU and LSTM under the same endpoint and checkpoint-selection rules. The **full-history GRU had the lowest mean official test RMSE: 12.21 cycles**, versus 14.91 for LSTM and 15.00 for the validation-selected, 30-cycle MLP. The [original benchmark](REVIEW-original.md), including the stride-5 comparison, is a separate experiment.
+**Does more sensor history help estimate how many cycles an engine has left?** We compare seven MLP input windows with full-history GRU and LSTM under a shared evaluation protocol. GRU leads on the official test set. A tuned LSTM narrows the gap from the original benchmark, and a 30-cycle MLP closes much of the gap to LSTM without recurrence.
 
-[Data and protocol](#1-data-and-protocol) · [Results](#2-official-test-results) · [One engine](#3-one-engine-cycle-by-cycle) · [Robustness](#4-robustness-and-interpretation) · [Reproduction](#5-reproduce-and-inspect)
+| Validation-selected MLP | Full-history GRU | Full-history LSTM |
+| :---: | :---: | :---: |
+| **15.00 ± 0.39** | **12.21 ± 0.42** | **14.91 ± 0.69** |
 
-## 1. Data and protocol
+*Official test RMSE in cycles, mean ± sample standard deviation over seeds 42–44. Lower is better.*
 
-FD001 contains 100 simulated run-to-failure development engines and 100 separate test engines whose measurements stop before failure. Each row records engine ID, cycle, three operating settings and 21 sensor measurements. All nine configurations use the same 14 sensors. The 80 training engines provide per-sensor min/max values, then the same scaling is applied to the 20 held-out validation engines and 100 test engines. All splits are by engine, not by row or window. See [raw-data walkthrough](REVIEW-original.md#1-data-from-nasa-file-to-model-input), [real rows and features](docs/fd001-data-inputs.svg) and [engine split](docs/fd001-data-split.svg).
+[![Two panels: dense validation RMSE for selecting the model and official test RMSE for evaluating it](docs/tuned-panels/benchmark.png)](docs/tuned-panels/benchmark.png)
 
-| Step | Tuned comparison |
-| --- | --- |
-| MLP input | Last W consecutive readings (W ∈ {1, 5, 10, 15, 20, 25, 30}), flattened to 14 × W features. Every valid training endpoint is used; this is not stride-5 sampling. |
-| GRU/LSTM input | Entire observed prefix from cycle 1 through endpoint t. Readout at t uses no future observations. |
-| Training target | Failure cycle minus t, capped at 125, then divided by 125 for MSE training. For all nine models, only endpoints from cycle 30 through failure contribute directly to the training loss. This lets the 30-cycle MLP use real readings with no initial padding. |
-| Tuning and training | 15 candidate settings per model/window, tuning seeds 1–3; architecture-specific search spaces and batch layouts. Adam, gradient clipping at 5 and 80 epochs. Final seeds: 42–44. |
-| Checkpoint and configuration selection | Dense validation: 3,524 endpoints from cycle 30 onward on 20 held-out engines, using capped RUL. Choose the lowest dense validation RMSE epoch; choose the configuration by mean dense validation RMSE over tuning seeds. |
-| Secondary validation | One fixed cutoff per held-out engine, scored against uncapped RUL. This does not select the checkpoint. |
-| Official test | One prediction at the last recorded cycle of each of the 100 test engines, compared with NASA's uncapped RUL labels. |
+*Figure 1 · Model selection (left) and test performance (right). The MLP curve varies the size of the input window; the squares use the full observed prefix. The 30-cycle MLP won on validation. The 25-cycle MLP had the lowest observed MLP test RMSE but was not selected using test performance.*
 
-**Input history is not the same as a loss endpoint.** A recurrent prediction at cycle 30 uses the sensor readings from cycles 1–30. Predictions at cycles 1–29 are not themselves supervised in this experiment. A five-cycle MLP prediction at cycle 30 only sees cycles 26–30. In the selected recurrent configurations, both models use one recurrent layer and learning rate 0.003; GRU has 32 hidden units (4,641 parameters) and LSTM has 128 (73,857). The comparison matches the tuning budget rather than parameter count.
+[Data](#1-from-nasa-rows-to-model-input) · [Training](#2-how-we-trained-and-tuned) · [Results](#3-official-test-results) · [Worked examples](#4-what-predictions-look-like) · [Robustness](#5-how-robust-is-the-ranking) · [Reproduce](#6-reproduce-the-comparison)
 
-## 2. Official test results
+## 1. From NASA rows to model input
 
-![Mean test RMSE with sample standard deviations for the nine tuned models](docs/tuned-fd001-benchmark.svg)
+| NASA file | What it contains | How we use it |
+| --- | --- | --- |
+| [Train](raw/train_FD001.txt) | 100 complete trajectories, 20,631 rows | 80 engines for fitting and 20 different engines for validation |
+| [Test](raw/test_FD001.txt) | 100 separate, truncated trajectories, 13,096 rows | One official prediction at each engine's last observed cycle |
+| [Test RUL labels](raw/RUL_FD001.txt) | 100 true remaining-life values | Scoring only; never an input |
 
-| Model | Test RMSE, mean ± sample SD (cycles) |
-| --- | ---: |
-| MLP · 1 cycle | 17.92 ± 0.23 |
-| MLP · 5 cycles | 18.47 ± 0.36 |
-| MLP · 10 cycles | 18.67 ± 0.29 |
-| MLP · 15 cycles | 17.28 ± 0.48 |
-| MLP · 20 cycles | 17.27 ± 0.33 |
-| MLP · 25 cycles | 14.58 ± 0.07 |
-| MLP · 30 cycles | 15.00 ± 0.39 |
-| GRU · full history | **12.21 ± 0.42** |
-| LSTM · full history | 14.91 ± 0.69 |
+Each row has an engine ID, cycle number, three operating settings and 21 sensor readings. We retain 14 sensor channels. Min–max bounds are fitted on training engines only. We split **by engine** because nearby input windows on the same engine overlap; splitting by cycle could put almost identical observations on both sides.
 
-Numbers are recalculated from [the saved per-engine test predictions](experiments/justine-validation/results/) for seeds 42–44; all predictions align with the same 100 NASA RUL labels. [Per-seed RMSE CSV](docs/tuned-fd001-benchmark.csv). The **30-cycle MLP** had the lowest dense validation RMSE among MLPs (13.36 cycles) and is the validation-selected MLP. **25 cycles** had the lowest observed MLP *test* RMSE (14.58 cycles), but was not selected using test performance.
+<details>
+<summary>See five actual sensor rows and the input diagram</summary>
 
-![Official test RMSE by true remaining-life band for four representative models](docs/tuned-fd001-bands.svg)
+**Held-out validation engine 7, cycles 52–56:** This table shows four of the 21 raw sensor columns. [Download all 14 used sensor values, raw and scaled, for the observed history](docs/fd001-engine-7-input.csv).
 
-The GRU led these four models in the two middle RUL bands. Rankings were not uniform across bands: the 30-cycle MLP slightly led GRU in the band closest to failure, and the LSTM led these four above 125 cycles. Band sizes differ; each bar averages the three per-seed RMSEs within that band. [RUL-band CSV for all nine models](docs/tuned-fd001-bands.csv).
-
-## 3. One engine, cycle by cycle
-
-![Validation engine 7 with true RUL, capped training target, and four prediction trajectories](docs/tuned-fd001-engine-7.svg)
-
-This held-out validation engine fails at cycle 259. The solid lines connect the actual saved predictions for seed 42 without smoothing. The dashed ground truth is uncapped (e.g., 203 cycles remaining at cycle 56); the dotted line shows the capped target used by the training objective. Capping a target is not the same as clipping a prediction. This example illustrates prediction behavior, not the overall model ranking.
-
-| Observed cycle | True RUL | MLP 1 cycle | MLP 30 cycles | Full-history GRU | Full-history LSTM |
+| Engine | Cycle | S2 | S3 | S4 | S7 |
 | ---: | ---: | ---: | ---: | ---: | ---: |
-| 30 | 229 | 127.93 | 121.83 | 123.50 | 131.27 |
-| 56 | 203 | 124.40 | 121.10 | 117.20 | 118.16 |
-| 180 | 79 | 100.01 | 68.39 | 75.19 | 65.88 |
-| 230 | 29 | 33.77 | 24.05 | 23.18 | 25.56 |
-| 250 | 9 | 9.06 | 8.73 | 8.26 | 10.41 |
-| 259 | 0 | 5.92 | 3.94 | 0.12 | 2.85 |
+| 7 | 52 | 641.91 | 1585.51 | 1402.13 | 555.14 |
+| 7 | 53 | 642.38 | 1582.33 | 1395.45 | 553.87 |
+| 7 | 54 | 641.80 | 1590.77 | 1400.98 | 553.78 |
+| 7 | 55 | 642.19 | 1585.93 | 1399.74 | 554.13 |
+| 7 | 56 | 642.53 | 1584.43 | 1395.08 | 554.66 |
 
-[All displayed cycles and predictions](docs/tuned-fd001-engine-7.csv). For a different question, see the original protocol's [early-cycle and stride-5 example](REVIEW-original.md#worked-example-engine-7-failure-at-cycle-259).
+![Actual scaled sensor readings, with one-cycle, five-cycle and full-history input slices](docs/fd001-data-inputs.svg)
 
-## 4. Robustness and interpretation
+*Data illustration · The highlighted slices at cycle 56 also apply to the tuned experiment's corresponding inputs. A 30-cycle MLP additionally sees rows 27–56. Future readings are not visible. True RUL at this endpoint is 259 − 56 = 203; the capped target is 125.*
 
-| Check | Result |
-| --- | --- |
-| Three final seeds | LSTM minus GRU: +2.70 cycles, paired engine-bootstrap 95% interval [1.16, 4.32]. |
-| Ten seeds, selected configurations | GRU 12.34 ± 0.28 and LSTM 14.78 ± 1.08 cycles; difference +2.44, engines-and-seeds bootstrap interval [1.03, 4.02]. The 30-cycle MLP was 14.84 ± 0.43 cycles; the LSTM–MLP interval included zero. |
-| Five engine folds | GRU beat the 1- and 30-cycle MLPs on dense validation in all five folds. All fold models were also evaluated on the same official test set. LSTM was not in this fold analysis. |
+</details>
 
-The tuned comparison **narrows the observed LSTM–GRU test gap**, from 6.41 cycles in the original protocol to 2.70 cycles here. This is not a one-change ablation: endpoints, tuning, batch layout and checkpoint-selection rules differ between experiments. The ranking does not show that LSTM is intrinsically worse, or identify why it trails here. The nine-model comparison likewise does not isolate input history from architecture. The strongest within-family comparison is the MLP window sweep under shared endpoints and an equal search budget, with independently selected configurations. All findings are specific to FD001 and the settings tested.
+## 2. How we trained and tuned
 
-## 5. Reproduce and inspect
+| Model | Readings available when predicting at cycle 56 | Selected configuration |
+| --- | --- | --- |
+| One-cycle MLP | Row 56 only: 14 values | 3 hidden layers, width 128, Adam LR 0.008 |
+| 30-cycle MLP | Rows 27–56: 420 values | 3 hidden layers, width 64, Adam LR 0.003 |
+| GRU | Rows 1–56: 14 values per step | 1 recurrent layer, width 32, Adam LR 0.003 |
+| LSTM | Rows 1–56: 14 values per step | 1 recurrent layer, width 128, Adam LR 0.003 |
 
-- [Analysis notebook](experiments/justine-validation/fair_comparison.ipynb): saved tables and figures, training curves, prediction examples, alert thresholds, and robustness analysis.
-- [Shared data pipeline](experiments/justine-validation/common/data.py) · [settings](experiments/justine-validation/common/settings.py) · [GRU/LSTM training](experiments/justine-validation/rnn_fair.py) · [robustness runs](experiments/justine-validation/fair_extra.py) · [saved outputs](experiments/justine-validation/results/).
-- [Original benchmark and figures](REVIEW-original.md): five configurations with fixed model settings and checkpoint selection on 20 uncapped validation cutoffs; includes the stride-5 experiment. Its plots and scores are not from the tuned setup.
-- NASA dataset: [C-MAPSS FD001 on Dashlink](https://c3.ndc.nasa.gov/dashlink/resources/139/); [original dataset notes](raw/readme.txt).
+**Same targets, different input histories.** All models use 14,207 training endpoints starting at cycle 30, so the longest MLP window needs no invented readings. GRU and LSTM still **read from cycle 1**: cycles 1–29 can affect the recurrent state, but predictions at those cycles don't directly enter the loss. The training target is `min(failure cycle − current cycle, 125) / 125`; reported RMSE is in cycles.
 
-The [original validation branch](https://github.com/GitHub-Zho/ece1553-fd001-rul/tree/4e66f1828d40f4fa37aee4d97e34f50f6e5b2ff9) is preserved under `experiments/justine-validation/`. Run commands from that directory so relative paths resolve. To re-run the notebook, install its Python dependencies (NumPy, PyTorch, Matplotlib, pandas and Jupyter) and use the committed results and checkpoints. Retraining writes to the experiment's results location by default, so use a separate checkout for new runs.
+**Train → validate → test.** Each model/window gets 15 candidate configurations with tuning seeds 1–3. Runs use Adam for 80 epochs, with no early stopping. Checkpoints and configurations are selected by dense validation RMSE over 3,524 capped targets on 20 engines. A secondary fixed-cutoff validation score uses uncapped RUL, as does the official test. MLPs use shuffled batches of windows; recurrent models batch whole engines. Matching the tuning budget does not mean matching the architectures, parameter counts or number of optimizer steps.
+
+[![Training and dense-validation learning curves for the one- and 30-cycle MLP, full-history GRU and full-history LSTM](docs/tuned-panels/learning-curves.png)](docs/tuned-panels/learning-curves.png)
+
+*Figure 2 · Gray curves show training error; colored or dark curves show dense validation. Dots mark the selected checkpoints. For seeds 42/43/44, GRU selected epochs 69/79/77 and LSTM 70/79/77. All runs still completed 80 epochs.*
+
+## 3. Official test results
+
+| Model | Dense validation RMSE | Fixed-cutoff validation RMSE | Official test RMSE ± SD |
+| --- | ---: | ---: | ---: |
+| MLP · 1 cycle | 18.04 | 36.83 | 17.92 ± 0.23 |
+| MLP · 5 cycles | 17.56 | 34.58 | 18.47 ± 0.36 |
+| MLP · 10 cycles | 17.74 | 36.72 | 18.67 ± 0.29 |
+| MLP · 15 cycles | 16.74 | 35.59 | 17.28 ± 0.48 |
+| MLP · 20 cycles | 15.08 | 35.88 | 17.27 ± 0.33 |
+| MLP · 25 cycles | 14.31 | 33.95 | 14.58 ± 0.07 |
+| MLP · 30 cycles | **13.36** | 31.52 | 15.00 ± 0.39 |
+| GRU · full history | **8.74** | 26.71 | **12.21 ± 0.42** |
+| LSTM · full history | 11.92 | 29.61 | 14.91 ± 0.69 |
+
+Validation columns show the three-seed means. Dense validation uses capped labels and many endpoints per engine; fixed-cutoff validation and official test use uncapped labels and one endpoint per engine. They answer different questions and their absolute values should not be compared as though they came from the same task. The official test scores above were independently recalculated from the frozen predictions. [Per-seed RMSE CSV](docs/tuned-fd001-benchmark.csv) · [Full metrics and tuned settings](experiments/justine-validation/fair_comparison.ipynb).
+
+## 4. What predictions look like
+
+[![Seed 42 predictions versus true RUL and the capped target for test engines 49 and 93](docs/tuned-panels/test-engines.png)](docs/tuned-panels/test-engines.png)
+
+*Figure 3 · Two official test engines at seed 42. Dashed is the true remaining life and dotted is the capped target, not a model prediction. All models use only observations through the cycle being predicted. Engine 49 ends near failure; engine 93 ends much earlier in its life.*
+
+| Engine and final observed cycle | True RUL | MLP 1 | MLP 30 | GRU | LSTM |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Engine 49, cycle 303 | **21** | 15.1 | 15.8 | 17.9 | 19.4 |
+| Engine 93, cycle 244 | **85** | 48.9 | 53.5 | 57.8 | 43.5 |
+
+LSTM came closest on engine 49, while GRU came closest on engine 93 and all four underestimated its RUL. These examples show why a single trajectory cannot establish the overall ranking.
+
+<details>
+<summary>Supplement: error by remaining-life stage</summary>
+
+[![RMSE by true remaining life, using all eligible observed test cycles rather than only final observations](docs/tuned-panels/error-by-life.png)](docs/tuned-panels/error-by-life.png)
+
+*Figure 4 · The notebook groups errors by true RUL across all eligible observed test cycles. Multiple cycles can come from the same engine; this is descriptive and not the 100-endpoint official score. The early-life gap also reflects training targets capped at 125.*
+
+[Download the separate last-observation RUL-band scores for all nine models](docs/tuned-fd001-bands.csv).
+
+</details>
+
+## 5. How robust is the ranking?
+
+[![Paired bootstrap intervals for differences in test RMSE between models](docs/tuned-panels/paired-effects.png)](docs/tuned-panels/paired-effects.png)
+
+*Figure 5 · Negative favors the first-named model. Intervals resample the same test engines for both models. The LSTM–GRU difference is +2.70 cycles [1.16, 4.32]; the LSTM–30-cycle MLP interval crosses zero.*
+
+**What changed from the original experiment?** The full-history LSTM trailed GRU by 6.41 cycles in the original fixed-settings benchmark and by 2.70 cycles in the tuned comparison. That strengthens the evidence for GRU under these conditions, but the two protocols differ in multiple ways. The experiment does not identify which change narrowed the gap, or prove that GRU is inherently better than LSTM.
+
+<details>
+<summary>Robustness panels: ten seeds, five engine folds, and parameter count</summary>
+
+[![Official test RMSE for ten training seeds with a marked mean for each model](docs/tuned-panels/ten-seeds.png)](docs/tuned-panels/ten-seeds.png)
+
+*Figure 6 · GRU 12.34 ± 0.28, LSTM 14.78 ± 1.08, and 30-cycle MLP 14.84 ± 0.43. For LSTM minus GRU, the engines-and-seeds bootstrap interval is [1.03, 4.02] cycles. For LSTM minus the 30-cycle MLP it includes zero.*
+
+[![Dense-validation and official test RMSE across five development-engine folds](docs/tuned-panels/five-folds.png)](docs/tuned-panels/five-folds.png)
+
+*Figure 7 · GRU beat the one- and 30-cycle MLPs on each held-out validation fold. LSTM was not included in this check. Fold models reuse the same official test set, so these are not five independent test sets.*
+
+[![Official test RMSE versus parameter count for the selected models on a log scale](docs/tuned-panels/size.png)](docs/tuned-panels/size.png)
+
+*Figure 8 · Model size does not determine test error. The selected GRU uses 4,641 parameters and the selected LSTM uses 73,857.*
+
+</details>
+
+## 6. Reproduce the comparison
+
+- [Justine's analysis notebook on main](experiments/justine-validation/fair_comparison.ipynb) is the source of all eight tuned comparison panels above. The PNGs are extracted from its saved outputs, not redrawn.
+- [Shared data pipeline](experiments/justine-validation/common/data.py) · [settings](experiments/justine-validation/common/settings.py) · [recurrent training and tuning](experiments/justine-validation/rnn_fair.py) · [robustness runs](experiments/justine-validation/fair_extra.py) · [frozen results](experiments/justine-validation/results/).
+- The [original benchmark](REVIEW-original.md) remains available as a separate experiment. It contains the stride-5 test, early-cycle illustrations, and fixed-cutoff validation protocol; its scores do not enter the headline table above.
+- Open the notebook from `experiments/justine-validation/` so paths resolve. For a fresh run, use a separate checkout to preserve the frozen results. Dependencies: NumPy, PyTorch, pandas, Matplotlib and Jupyter.
+- Dataset: [NASA C-MAPSS benchmark](https://c3.ndc.nasa.gov/dashlink/resources/139/) · [original dataset notes](raw/readme.txt).
