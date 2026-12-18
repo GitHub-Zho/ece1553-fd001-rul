@@ -1,0 +1,20 @@
+{
+  "model": "gru",
+  "config": 1,
+  "seed": 42,
+  "params": 4641,
+  "best_epoch": 68,
+  "seconds": 25.13,
+  "train_RMSE_at_best": 9.080795027263289,
+  "dense_val_MAE": 5.929677292712086,
+  "dense_val_RMSE": 8.559431944402085,
+  "dense_val_NASA": 4420.418647148081,
+  "fixed_val_MAE": 10.572852969169617,
+  "fixed_val_RMSE": 16.99384603897256,
+  "fixed_val_NASA": 100.65999451505836,
+  "test_MAE": 9.254490432739258,
+  "test_RMSE": 12.473474261592813,
+  "test_NASA": 245.13939987050296,
+  "model_name": "gru",
+  "fold": 2
+}

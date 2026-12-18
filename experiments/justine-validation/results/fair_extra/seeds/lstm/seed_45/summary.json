@@ -1,0 +1,20 @@
+{
+  "model": "lstm",
+  "config": 4,
+  "seed": 45,
+  "params": 73857,
+  "best_epoch": 72,
+  "seconds": 16.24,
+  "train_RMSE_at_best": 11.258106832179838,
+  "dense_val_MAE": 8.175551219114972,
+  "dense_val_RMSE": 11.044627603123919,
+  "dense_val_NASA": 7058.1674433569915,
+  "fixed_val_MAE": 19.592866897583008,
+  "fixed_val_RMSE": 28.849661810910234,
+  "fixed_val_NASA": 933.3485158146676,
+  "test_MAE": 10.951641826629638,
+  "test_RMSE": 14.434294759788454,
+  "test_NASA": 357.9165493784301,
+  "model_name": "lstm",
+  "fold": 0
+}

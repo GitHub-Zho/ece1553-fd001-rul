@@ -1,0 +1,20 @@
+{
+  "window": 1,
+  "config": 13,
+  "seed": 43,
+  "params": 35073,
+  "best_epoch": 14,
+  "seconds": 31.17,
+  "train_RMSE_at_best": 19.169945457032036,
+  "dense_val_MAE": 12.542879099357043,
+  "dense_val_RMSE": 16.68184459595684,
+  "dense_val_NASA": 20697.201010899284,
+  "fixed_val_MAE": 19.55720317363739,
+  "fixed_val_RMSE": 26.39329625521321,
+  "fixed_val_NASA": 387.3943244851464,
+  "test_MAE": 12.840908298492431,
+  "test_RMSE": 17.956098951618113,
+  "test_NASA": 764.104424571932,
+  "model_name": "mlp_w01",
+  "fold": 2
+}

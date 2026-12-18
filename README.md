@@ -4,13 +4,11 @@
 
 Yuchen Zhou (LSTM), Jay Soni (MLP), and Justine Meriel (GRU). Data, evaluation, and reporting are shared across the comparison.
 
-Given 14 simulated turbofan sensor channels, estimate the remaining operating cycles at the latest observed cycle. The one-cycle MLP reads the current observation; the five-cycle MLPs read the last five observations. GRU and LSTM read every observation from cycle 1 through the prediction endpoint. An additional MLP run compares the effect of sampling training endpoints every fifth cycle rather than every cycle.
+Given 14 simulated turbofan sensor channels, estimate the remaining operating cycles at the latest observed cycle. The headline study compares seven MLP history lengths and full-history GRU/LSTM under matched training endpoints and validation rules.
 
-**Start with the [final experiment report](REVIEW.md) and its [dataset walkthrough](REVIEW.md#1-data-from-nasa-file-to-model-input), then open the [results tables](docs/fd001-results.md) or [one-engine prediction comparison](REVIEW.md#worked-example-engine-7-failure-at-cycle-259).**
+**Start with the [tuned comparison and figures](REVIEW.md).** The analysis notebook, code and frozen outputs are in [Justine's integrated validation experiment](experiments/justine-validation/). The [original fixed-settings benchmark](REVIEW-original.md) remains available separately, including its stride-5 comparison, raw-data walkthrough and early-cycle predictions.
 
-The report also includes a [separate tuned MLP window sweep](REVIEW.md#5-follow-up-experiment-how-much-history-helps-an-mlp) from 1 to 30 cycles. Its plot and metrics are included here; the original sweep code, run histories and checkpoints remain at [Jay's pinned commit](https://github.com/GitHub-Zho/ece1553-fd001-rul/tree/c6ea4a0b12ff25c1eee11c85e95b84117ac098e2). Its training and selection protocol differs from the shared benchmark below.
-
-## Run a prediction
+## Run a prediction from the original benchmark
 
 Install [the requirements](requirements.txt) in a fresh Python environment. The frozen runs used Python 3.12 and PyTorch 2.6.0 CPU; see [run metadata](results_full_history/protocol.json) for exact versions and data hashes.
 
@@ -26,7 +24,7 @@ python experiment.py demo lstm
 
 The example is held-out development engine 7 at cycle 56. Actual RUL is 203 cycles. Pass `--seed 43`, `--engine 7` or `--cycle 55` after the model to change the example. All MLPs can predict at any observed endpoint from cycle 5 onward, even though one sees only multiples of five during training.
 
-## Evaluate and explore
+## Reproduce the original benchmark
 
 ```sh
 python render_review.py

@@ -1,0 +1,11 @@
+Windows completed: [1, 5, 10, 15, 20, 25, 30].
+Window with the lowest mean dense-validation RMSE (the pre-agreed selection rule): W=30 (13.36).
+Window with the lowest mean test RMSE (descriptive only, not used for selection): W=25 (14.58).
+Test RMSE ranges from 14.58 to 18.67 across windows; the largest seed SD at any window is 0.48.
+W=5 minus W=1: +0.55 cycles [-0.59, +1.71] (interval includes 0).
+W=10 minus W=1: +0.75 cycles [-0.51, +2.10] (interval includes 0).
+W=15 minus W=1: -0.64 cycles [-2.30, +0.85] (interval includes 0).
+W=20 minus W=1: -0.65 cycles [-2.51, +0.98] (interval includes 0).
+W=25 minus W=1: -3.34 cycles [-5.70, -1.03].
+W=30 minus W=1: -2.92 cycles [-5.20, -0.63].
+Intervals come from resampling the 100 test engines; they do not include uncertainty from retraining. Differences smaller than the seed SD should be read cautiously. Selected model sizes vary across windows, so window length and model capacity are not fully separated. The parameter-matched W=1 versus W=30 control provides an additional comparison.

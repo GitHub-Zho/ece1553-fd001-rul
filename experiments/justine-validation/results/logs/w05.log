@@ -1,0 +1,49 @@
+W= 5 cfg= 1 seed=1 dense_val_RMSE=17.88 epoch=63 16.46s
+W= 5 cfg= 1 seed=2 dense_val_RMSE=17.83 epoch=14 14.4s
+W= 5 cfg= 1 seed=3 dense_val_RMSE=17.70 epoch=43 15.23s
+W= 5 cfg= 2 seed=1 dense_val_RMSE=17.89 epoch=65 14.45s
+W= 5 cfg= 2 seed=2 dense_val_RMSE=18.22 epoch=58 13.22s
+W= 5 cfg= 2 seed=3 dense_val_RMSE=17.66 epoch=36 12.57s
+W= 5 cfg= 3 seed=1 dense_val_RMSE=18.03 epoch=29 17.97s
+W= 5 cfg= 3 seed=2 dense_val_RMSE=17.84 epoch=76 22.58s
+W= 5 cfg= 3 seed=3 dense_val_RMSE=17.58 epoch=43 18.5s
+W= 5 cfg= 4 seed=1 dense_val_RMSE=17.86 epoch=63 17.71s
+W= 5 cfg= 4 seed=2 dense_val_RMSE=17.56 epoch=7 16.46s
+W= 5 cfg= 4 seed=3 dense_val_RMSE=17.64 epoch=43 16.84s
+W= 5 cfg= 5 seed=1 dense_val_RMSE=18.03 epoch=77 13.71s
+W= 5 cfg= 5 seed=2 dense_val_RMSE=18.07 epoch=37 14.45s
+W= 5 cfg= 5 seed=3 dense_val_RMSE=18.13 epoch=36 15.04s
+W= 5 cfg= 6 seed=1 dense_val_RMSE=17.96 epoch=26 14.58s
+W= 5 cfg= 6 seed=2 dense_val_RMSE=17.57 epoch=76 13.49s
+W= 5 cfg= 6 seed=3 dense_val_RMSE=17.84 epoch=43 15.77s
+W= 5 cfg= 7 seed=1 dense_val_RMSE=17.90 epoch=78 19.28s
+W= 5 cfg= 7 seed=2 dense_val_RMSE=18.01 epoch=14 19.96s
+W= 5 cfg= 7 seed=3 dense_val_RMSE=17.86 epoch=32 20.32s
+W= 5 cfg= 8 seed=1 dense_val_RMSE=18.03 epoch=75 26.13s
+W= 5 cfg= 8 seed=2 dense_val_RMSE=17.67 epoch=14 26.87s
+W= 5 cfg= 8 seed=3 dense_val_RMSE=17.89 epoch=43 27.28s
+W= 5 cfg= 9 seed=1 dense_val_RMSE=17.93 epoch=68 35.35s
+W= 5 cfg= 9 seed=2 dense_val_RMSE=17.98 epoch=37 37.32s
+W= 5 cfg= 9 seed=3 dense_val_RMSE=18.03 epoch=13 36.36s
+W= 5 cfg=10 seed=1 dense_val_RMSE=17.51 epoch=31 21.53s
+W= 5 cfg=10 seed=2 dense_val_RMSE=17.49 epoch=14 20.35s
+W= 5 cfg=10 seed=3 dense_val_RMSE=17.56 epoch=43 25.48s
+W= 5 cfg=11 seed=1 dense_val_RMSE=18.02 epoch=63 64.88s
+W= 5 cfg=11 seed=2 dense_val_RMSE=18.15 epoch=65 55.56s
+W= 5 cfg=11 seed=3 dense_val_RMSE=18.02 epoch=55 53.3s
+W= 5 cfg=12 seed=1 dense_val_RMSE=17.80 epoch=19 18.36s
+W= 5 cfg=12 seed=2 dense_val_RMSE=18.04 epoch=33 17.97s
+W= 5 cfg=12 seed=3 dense_val_RMSE=17.78 epoch=10 16.89s
+W= 5 cfg=13 seed=1 dense_val_RMSE=17.66 epoch=25 51.83s
+W= 5 cfg=13 seed=2 dense_val_RMSE=17.84 epoch=56 56.17s
+W= 5 cfg=13 seed=3 dense_val_RMSE=17.76 epoch=14 52.49s
+W= 5 cfg=14 seed=1 dense_val_RMSE=18.48 epoch=77 10.42s
+W= 5 cfg=14 seed=2 dense_val_RMSE=17.84 epoch=76 10.44s
+W= 5 cfg=14 seed=3 dense_val_RMSE=17.78 epoch=64 10.89s
+W= 5 cfg=15 seed=1 dense_val_RMSE=17.88 epoch=77 10.72s
+W= 5 cfg=15 seed=2 dense_val_RMSE=17.71 epoch=72 9.77s
+W= 5 cfg=15 seed=3 dense_val_RMSE=18.21 epoch=32 11.63s
+W= 5 frozen config 10 mean dense val RMSE 17.52
+W= 5 final seed=42 test_RMSE=18.82 dense_val_RMSE=17.56
+W= 5 final seed=43 test_RMSE=18.50 dense_val_RMSE=17.47
+W= 5 final seed=44 test_RMSE=18.09 dense_val_RMSE=17.64

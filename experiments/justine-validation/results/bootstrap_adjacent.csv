@@ -1,0 +1,7 @@
+window,versus,delta_test_RMSE,ci_low,ci_high,interval_excludes_zero
+5,1,0.55,-0.59,1.71,False
+10,5,0.2,-0.71,1.15,False
+15,10,-1.39,-3.05,0.09,False
+20,15,-0.01,-1.25,1.13,False
+25,20,-2.69,-4.58,-0.98,True
+30,25,0.42,-0.83,1.68,False
