@@ -8,6 +8,8 @@ Given 14 simulated turbofan sensor channels, estimate the remaining operating cy
 
 **Start with the [final experiment report](REVIEW.md) and its [dataset walkthrough](REVIEW.md#1-data-from-nasa-file-to-model-input), then open the [results tables](docs/fd001-results.md) or [one-engine prediction comparison](REVIEW.md#worked-example-engine-7-failure-at-cycle-259).**
 
+The report also includes a [separate tuned MLP window sweep](REVIEW.md#5-follow-up-experiment-how-much-history-helps-an-mlp) from 1 to 30 cycles. Its plot and metrics are included here; the original sweep code, run histories and checkpoints remain at [Jay's pinned commit](https://github.com/GitHub-Zho/ece1553-fd001-rul/tree/c6ea4a0b12ff25c1eee11c85e95b84117ac098e2). Its training and selection protocol differs from the shared benchmark below.
+
 ## Run a prediction
 
 Install [the requirements](requirements.txt) in a fresh Python environment. The frozen runs used Python 3.12 and PyTorch 2.6.0 CPU; see [run metadata](results_full_history/protocol.json) for exact versions and data hashes.

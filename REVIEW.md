@@ -4,13 +4,13 @@
 
 **Yuchen Zhou · Jay Soni · Justine Meriel**
 
-We estimate **how many cycles a turbofan has left at the current observation**, not what its sensors will read next. On NASA C-MAPSS FD001, we compare five configurations: one-cycle MLP, two five-cycle MLP training policies, and full-history GRU and LSTM. Each has three frozen runs trained for 80 epochs.
+We estimate **how many cycles a turbofan has left at the current observation**, not what its sensors will read next. On NASA C-MAPSS FD001, we compare five configurations: one-cycle MLP, two five-cycle MLP training policies, and full-history GRU and LSTM. Each has three frozen runs trained for 80 epochs. A [separate tuned MLP sweep](#5-follow-up-experiment-how-much-history-helps-an-mlp) tests seven input lengths without changing this benchmark.
 
 ![Validation and test RMSE with sample standard deviations across three seeds](docs/fd001-benchmark-overview.svg)
 
-**Main finding.** GRU gave the lowest mean official test RMSE (**13.04 cycles**), versus **19.45** for LSTM. Among MLPs, the one-cycle model beat the dense five-cycle model on test (**23.41 vs. 25.23**), despite the five-cycle model's lower validation mean. More history or parameters did not guarantee a better score.
+**Main finding.** GRU gave the lowest mean official test RMSE (**13.04 cycles**), versus **19.45** for LSTM. Among MLPs, the one-cycle model beat the dense five-cycle model on test (**23.41 vs. 25.23**), despite the five-cycle model's lower validation mean. More history or parameters did not guarantee a better score. In the follow-up, tuned 25- and 30-cycle MLPs beat the tuned one-cycle MLP under a different training and selection protocol.
 
-[1. Dataset](#1-data-from-nasa-file-to-model-input) · [2. Training](#2-models-and-training) · [3. Results and engine example](#3-results) · [4. Interpretation](#4-what-the-results-do-and-do-not-show) · [5. Reproduce](#5-reproduce-the-report)
+[1. Dataset](#1-data-from-nasa-file-to-model-input) · [2. Training](#2-models-and-training) · [3. Results and engine example](#3-results) · [4. Interpretation](#4-what-the-results-do-and-do-not-show) · [5. MLP window sweep](#5-follow-up-experiment-how-much-history-helps-an-mlp) · [6. Reproduce](#6-reproduce-the-report)
 
 ## 1. Data: from NASA file to model input
 
@@ -136,7 +136,40 @@ The single engine illustrates how predictions behave; the **100-engine test set*
 - **LSTM versus GRU:** Same full history, hidden width and training budget; different recurrent mechanisms and parameter counts. Extra parameters do not guarantee lower held-out error. GRU leads on average, but LSTM won seed 43 (12.43 vs. 13.54 cycles). In LSTM seed 44, validation RMSE was 34.40 at the selected epoch and 43.83 at epoch 80. Training longer is not the same as selecting later weights.
 - **Limits:** One simulator subset, one split, and three seeds. Validation has no examples at RUL ≤30, while the official test has 25; lower test error than validation error alone does not show better generalization. The paired intervals resample whole engines 5,000 times, using the same draws across models and seeds. They describe sampling uncertainty conditional on the fitted runs, not uncertainty from new training splits. An interval crossing zero does not establish equivalence.
 
-## 5. Reproduce the report
+## 5. Follow-up experiment: how much history helps an MLP?
+
+The main benchmark asks how five model configurations compare under a shared protocol. Jay Soni's follow-up asks a narrower question: **if we tune an MLP separately for each input length, which windows work best?** Here a window of length `W` means the last `W` consecutive rows through cycle `t`. It does not mean predicting the next `W` cycles, sampling every `W` cycles, or limiting the GRU/LSTM to that length.
+
+| Design choice | Shared benchmark (Sections 1–4) | MLP window sweep |
+| --- | --- | --- |
+| Data and official test | FD001, 80 train / 20 validation engines; one prediction per official test engine, scored against true RUL | Same raw files, engine split, fixed validation cutoffs and 100 official test endpoints |
+| Inputs and training endpoints | 1-cycle and 5-cycle MLPs, plus full-history GRU/LSTM; dense training starts at cycle 5 (16,207 endpoints); stride-5 uses fewer targets | Last 1, 5, 10, 15, 20, 25 or 30 rows; all seven windows train at the same 14,207 endpoints from cycle 30 onward so the largest window needs no padding |
+| Training | Fixed model settings, Adam, 80 epochs, batches grouped by engine | Adam, 256 shuffled windows per batch, 80 epochs; same 15 candidate settings and three tuning seeds (1–3) per window |
+| Selection | Checkpoint with lowest uncapped RMSE at one fixed cutoff per validation engine | Checkpoint with lowest RMSE over all eligible validation windows against capped RUL; choose each window's settings by mean tuning-seed score, then refit seeds 42–44. The fixed-cutoff uncapped score is reported separately |
+
+The search varies hidden depth (2 or 3 layers), width (32, 64 or 128 units), Adam learning rate (0.001, 0.003 or 0.008), and regularization (none, dropout 0.1 or weight decay 0.0001). It covers 15 combinations, not the full grid: 315 tuning runs followed by 21 refits. Both experiments cap training labels at 125; the official test always uses uncapped RUL. [Search settings](https://github.com/GitHub-Zho/ece1553-fd001-rul/blob/c6ea4a0b12ff25c1eee11c85e95b84117ac098e2/common/search_space.py) · [Training and selection code](https://github.com/GitHub-Zho/ece1553-fd001-rul/blob/c6ea4a0b12ff25c1eee11c85e95b84117ac098e2/common/train.py).
+
+![Sweep: official test and capped dense-validation RMSE by MLP window length](docs/fd001-mlp-window-sweep.png)
+
+*Figure 6. Means and sample standard deviations over three refit seeds; gray points show individual test runs. The blue and orange lines use different samples and target definitions. Read changes along each line, not the vertical gap between the lines.*
+
+| Window (cycles) | Parameters | Capped dense validation RMSE | Official test RMSE |
+| ---: | ---: | ---: | ---: |
+| 1 | 35,073 | 18.04 ± 0.03 | 17.92 ± 0.23 |
+| 5 | 4,417 | 17.56 ± 0.09 | 18.47 ± 0.36 |
+| 10 | 17,409 | 17.74 ± 0.33 | 18.67 ± 0.29 |
+| 15 | 21,889 | 16.74 ± 0.35 | 17.28 ± 0.48 |
+| 20 | 26,369 | 15.08 ± 0.30 | 17.27 ± 0.33 |
+| 25 | 61,569 | 14.31 ± 0.12 | 14.58 ± 0.07 |
+| 30 | 35,329 | 13.36 ± 0.17 | 15.00 ± 0.39 |
+
+- **Selection and test tell different stories.** The 30-cycle window had the lowest mean dense-validation RMSE (**13.36**) and was the validation-selected window. It scored **15.00** on official test. The 25-cycle window scored **14.58**, the lowest observed test mean; that is descriptive, not a reason to select it after looking at test.
+- **Five cycles did not clearly improve on one; the two longest windows did in this sweep.** Relative to one cycle, the paired test RMSE changes were **+0.55** [−0.59, +1.71] at 5, **−3.34** [−5.70, −1.03] at 25, and **−2.92** [−5.20, −0.63] at 30 (95% intervals, resampling the same test engines for both models). This complements the main benchmark's one-versus-five comparison, but it does not isolate history length: each window has its own tuned settings and parameter count. The 1- and 30-cycle winners had similar parameter counts (35,073 and 35,329), but different widths and optimizer settings.
+- **Keep the rankings separate.** The official test cases line up, but the sweep changes the eligible training endpoints, batching, hyperparameter search and checkpoint-selection target. The sweep does not establish that window size alone explains the improvement, or replace the fixed-setting comparison with GRU and LSTM. It also does not measure tuned-window performance before cycle 30.
+
+[Full sweep metrics and chosen settings (CSV)](docs/fd001-mlp-window-sweep.csv) · [Paired test intervals (CSV)](docs/fd001-mlp-window-bootstrap.csv) · [Original sweep code and results, pinned to Jay's commit](https://github.com/GitHub-Zho/ece1553-fd001-rul/tree/c6ea4a0b12ff25c1eee11c85e95b84117ac098e2) · [Per-window refits and predictions](https://github.com/GitHub-Zho/ece1553-fd001-rul/tree/c6ea4a0b12ff25c1eee11c85e95b84117ac098e2/results).
+
+## 6. Reproduce the report
 
 From a fresh checkout, follow the environment setup in [README.md](README.md), then run:
 
@@ -150,3 +183,5 @@ python plot_rul_comparison.py
 ```
 
 These commands use committed predictions or checkpoints and do not retrain. [Protocol metadata](results_full_history/protocol.json) records the dataset hashes, feature scaling and training settings. The [15 final runs](results_full_history/) each include an 80-epoch training log, a validation-selected checkpoint and aligned prediction files. The test data were used in earlier project iterations, so the official results are a benchmark comparison, not a claim about an unseen deployment population.
+
+The commands above reproduce the shared benchmark only. To regenerate the sweep tables and plot from the archived predictions, check out [the pinned MLP commit](https://github.com/GitHub-Zho/ece1553-fd001-rul/tree/c6ea4a0b12ff25c1eee11c85e95b84117ac098e2) into a separate directory, install its requirements, and run `python compare.py`. The sweep's `run_all.py` performs the training stages; it is not required to read the saved results.
