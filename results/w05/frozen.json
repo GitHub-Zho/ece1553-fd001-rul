@@ -1,0 +1,7 @@
+{
+  "window": 5,
+  "config": 10,
+  "mean_dense_val_RMSE": 17.521228366469987,
+  "sd_dense_val_RMSE": 0.038517829358210916,
+  "selection_rule": "lowest mean dense-validation RMSE over the tuning seeds; ties go to the lower config id"
+}
